@@ -112,8 +112,8 @@ export function safeOriginPath(value: string | null | undefined): string | null 
   // that decodes them could see `//host`; refuse them outright.
   if (/^\/(?:%2f|%5c)/i.test(resolved.pathname)) return null;
   const path = `${resolved.pathname}${resolved.search}${resolved.hash}`;
-  // Never point "back" at the reader itself.
-  if (/^\/agreements\//.test(path)) return null;
+  // Never point "back" at the reader itself. The structure page of an agreement is another page.
+  if (/^\/agreements\/(?![^/?#]+\/transaction-structure(?:[?#]|$))/.test(path)) return null;
   return path;
 }
 

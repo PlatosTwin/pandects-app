@@ -53,7 +53,7 @@ export function TextFilter({
         disabled={disabled}
         spellCheck={false}
         autoComplete="off"
-        className="h-9 font-mono text-sm"
+        className="h-9 font-mono"
       />
     </div>
   );

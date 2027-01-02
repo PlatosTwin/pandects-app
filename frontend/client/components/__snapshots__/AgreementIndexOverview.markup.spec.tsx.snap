@@ -477,7 +477,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data after 
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
-<div dir="ltr" role="radiogroup" aria-label="Deal type chart mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Deal type chart mode" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Counts</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">100%</button>
 </div>
@@ -1207,7 +1207,7 @@ exports[`AgreementIndexOverview markup > renders the same markup for data that s
 </div>
 </div>
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
-<div dir="ltr" role="radiogroup" aria-label="Deal type chart mode" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Deal type chart mode" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">Counts</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-7 px-2.5 text-xs" tabindex="-1" data-radix-collection-item="">100%</button>
 </div>

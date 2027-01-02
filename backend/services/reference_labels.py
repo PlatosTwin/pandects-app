@@ -13,6 +13,7 @@ from typing import cast
 
 from backend.extensions import db
 from backend.models.main_db import NaicsSector, NaicsSubSector
+from backend.services.filtering import is_sector_code
 from backend.services.taxonomy_service import cached_reference_value
 
 INDUSTRY_FIELDS: tuple[str, ...] = ("target_industry", "acquirer_industry")
@@ -85,6 +86,27 @@ def with_industry_labels(payload: dict[str, object]) -> dict[str, object]:
     return labeled
 
 
+def with_sector_codes(values: Iterable[str]) -> list[str]:
+    """The codes and the catalog sector of each one, in order.
+
+    The industry filters also match a sector by its two digits, so the option lists
+    name each sector that has a match.
+    """
+    codes = set(values)
+    labels = naics_label_by_code()
+    return sorted(codes | {code[:2] for code in codes if code.isdecimal() and code[:2] in labels})
+
+
+def split_sector_codes(code: str) -> list[str]:
+    """The codes of a sector that NAICS splits, such as 31, 32, and 33 for Manufacturing."""
+    labels = naics_label_by_code()
+    label = labels.get(code)
+    if label is None or not is_sector_code(code):
+        return []
+    codes = sorted(other for other in labels if is_sector_code(other) and labels[other] == label)
+    return codes if len(codes) > 1 else []
+
+
 def industry_labels_for(values: list[str]) -> dict[str, str]:
     """``{code: label}`` for the resolvable codes in ``values``."""
     return industry_labels_from(values, naics_label_by_code())
@@ -97,5 +119,7 @@ __all__ = [
     "naics_industry_label",
     "naics_label_by_code",
     "resolve_naics_label",
+    "split_sector_codes",
     "with_industry_labels",
+    "with_sector_codes",
 ]

@@ -1,9 +1,11 @@
-import { lazy, Suspense, useId, useMemo, useState } from "react";
+import { lazy, useId, useMemo, useState } from "react";
 
+import { LazyPart } from "@/components/LazyPart";
 import { PageShell } from "@/components/PageShell";
 import { ChartDataTable } from "@/components/ChartDataTable";
 import { ChartPanel } from "@/components/ChartPanel";
 import { EntityName } from "@/components/entity/EntityName";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -261,12 +263,8 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
         ) : chartData.length === 0 ? (
           <EmptyState variant="inline" title="No counsel leaderboard data is available yet." />
         ) : (
-          <Suspense
-            fallback={
-              // Same height as the chart, so it swaps in without a shift.
-              <Skeleton className="h-[260px] w-full sm:h-[320px] lg:h-[380px]" />
-            }
-          >
+          // The same height as the chart, so it swaps in without a shift.
+          <LazyPart name="This chart" className="h-[260px] sm:h-[320px] lg:h-[380px]">
             <CounselLeaderboardChart
               data={chartData}
               percentData={percentData}
@@ -276,7 +274,7 @@ function LeaderboardSection({ description, side, title }: CounselSectionProps) {
               series={chartSeries}
               valueFormatter={formatValue}
             />
-          </Suspense>
+          </LazyPart>
         )}
         {showAnnual && (
           <div className="min-w-0">
@@ -317,7 +315,7 @@ function LeaderboardsSkeleton() {
 
 export default function Leaderboards() {
   const { data: live, isLoading: pending, error, apiError, refetch } = useCounselLeaderboards();
-  const data = live ?? (pending ? forPublishedRelease(figures) : undefined);
+  const data = live ?? forPublishedRelease(figures);
   const loading = pending && !data;
 
   return (
@@ -335,9 +333,11 @@ export default function Leaderboards() {
       <div className="space-y-8">
         {loading ? <LeaderboardsSkeleton /> : null}
 
-        {!loading && error ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
+        {error && !data ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
+        {error && data && !live ? <PublishedFiguresNote /> : null}
+        <SlowFiguresNote parts={[!error && data && !live && "figures"]} />
 
-        {!loading && !error && data ? (
+        {data ? (
           <>
             <LeaderboardSection
               title="Buy-side counsel"

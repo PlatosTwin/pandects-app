@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hmac
 import json
 import math
 import re
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime, timezone
 from http.client import HTTPException as HttpClientError
-from typing import Protocol, SupportsInt, cast
+from typing import Any, Protocol, SupportsInt, cast
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 from flask import Flask, Response, abort, current_app, request
+from flask.json.provider import DefaultJSONProvider
 from marshmallow import EXCLUDE, Schema, ValidationError
+from marshmallow.validate import Length
 
 
 class _HttpResponseReader(Protocol):
@@ -35,6 +38,17 @@ class _HttpResponseReader(Protocol):
 # PostgreSQL text cannot hold a NUL character or half of a surrogate pair. The
 # driver raises an error that is not a database error, so check input first.
 STORABLE_TEXT_RE = re.compile(r"[^\x00\ud800-\udfff]*\Z")
+
+
+def constant_time_equal(left: str, right: str) -> bool:
+    """Compare two strings in constant time.
+
+    ``hmac.compare_digest`` raises on text that is not ASCII, and either side
+    can come from a request.
+    """
+    return hmac.compare_digest(
+        left.encode("utf-8", "surrogatepass"), right.encode("utf-8", "surrogatepass")
+    )
 
 
 def utc_now() -> datetime:
@@ -129,6 +143,16 @@ def row_mapping_as_dict(row: object) -> dict[str, object]:
     return result
 
 
+class RequestSafeJSONProvider(DefaultJSONProvider):
+    """Treats JSON that is nested too deeply as invalid JSON, so it gives a 400 and not a 500."""
+
+    def loads(self, s: str | bytes, **kwargs: Any) -> Any:
+        try:
+            return super().loads(s, **kwargs)
+        except RecursionError as exc:
+            raise ValueError("The JSON is nested too deeply.") from exc
+
+
 def require_json() -> dict[str, object]:
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
@@ -137,6 +161,20 @@ def require_json() -> dict[str, object]:
 
 
 JsonErrorFn = Callable[..., Response]
+
+
+def _text_limit_message(schema: Schema, data: Mapping[str, object]) -> str | None:
+    """Names the first text field of ``data`` that is over its limit, and the limit."""
+    for name, field in schema.fields.items():
+        value = data.get(name)
+        if not isinstance(value, str):
+            continue
+        for validator in field.validators:
+            limit = validator.max if isinstance(validator, Length) else None
+            if limit is not None and len(value) > limit:
+                label = name if "_" in name else name.capitalize()
+                return f"{label} must be at most {limit:,} characters."
+    return None
 
 
 def load_json(
@@ -149,7 +187,8 @@ def load_json(
         loaded = cast(object, schema.load(data, unknown=EXCLUDE))
     except ValidationError as exc:
         current_app.logger.debug("Validation error: %s", cast(object, exc.messages))
-        abort(json_error(400, error="validation_error", message="Invalid request body."))
+        message = _text_limit_message(schema, data) or "Invalid request body."
+        abort(json_error(400, error="validation_error", message=message))
     if not isinstance(loaded, dict):
         abort(400, description="Expected JSON object body.")
     return cast(dict[str, object], loaded)
@@ -227,13 +266,17 @@ def decode_agreements_cursor(cursor_raw: str | None) -> str | None:
     try:
         decoded_bytes = base64.urlsafe_b64decode(padded.encode("ascii"))
         decoded_obj = cast(object, json.loads(decoded_bytes.decode("utf-8")))
-    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         abort(400, description="Invalid cursor.")
     if not isinstance(decoded_obj, dict):
         abort(400, description="Invalid cursor.")
     decoded_dict = cast(dict[str, object], decoded_obj)
     agreement_uuid = decoded_dict.get("agreement_uuid")
-    if not isinstance(agreement_uuid, str) or not agreement_uuid.strip():
+    if (
+        not isinstance(agreement_uuid, str)
+        or not agreement_uuid.strip()
+        or STORABLE_TEXT_RE.match(agreement_uuid) is None
+    ):
         abort(400, description="Invalid cursor.")
     return agreement_uuid
 

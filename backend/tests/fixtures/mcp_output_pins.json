@@ -184,11 +184,8 @@
   ]
  },
  "filter_options_default": {
-  "acquirer_counsels": [
-   "Skadden, Arps, Slate, Meagher & Flom LLP",
-   "Wachtell, Lipton, Rosen & Katz"
-  ],
   "acquirer_industries": [
+   "11",
    "1112",
    "tech"
   ],
@@ -198,11 +195,6 @@
   ],
   "acquirer_types": [
    "public"
-  ],
-  "acquirers": [
-   "Acquirer A",
-   "Buyer B",
-   "Grain Buyer"
   ],
   "attitudes": [
    "friendly",
@@ -217,19 +209,6 @@
    "tender"
   ],
   "field_metadata": {
-   "acquirer_counsels": {
-    "applies_to": [
-     "agreements",
-     "sections"
-    ],
-    "recommended_tools": [
-     "search_agreements",
-     "list_agreements",
-     "search_sections"
-    ],
-    "retrieval_parameter": "acquirer_counsel",
-    "value_kind": "exact_string"
-   },
    "acquirer_industries": {
     "applies_to": [
      "agreements",
@@ -271,24 +250,6 @@
      "search_sections"
     ],
     "retrieval_parameter": "acquirer_type",
-    "value_kind": "exact_string"
-   },
-   "acquirers": {
-    "applies_to": [
-     "agreements",
-     "sections"
-    ],
-    "examples": [
-     [
-      "Acquirer A"
-     ]
-    ],
-    "recommended_tools": [
-     "search_agreements",
-     "list_agreements",
-     "search_sections"
-    ],
-    "retrieval_parameter": "acquirer",
     "value_kind": "exact_string"
    },
    "attitudes": {
@@ -343,24 +304,6 @@
     "retrieval_parameter": "purpose",
     "value_kind": "exact_string"
    },
-   "target_counsels": {
-    "applies_to": [
-     "agreements",
-     "sections"
-    ],
-    "examples": [
-     [
-      "Wachtell, Lipton, Rosen & Katz"
-     ]
-    ],
-    "recommended_tools": [
-     "search_agreements",
-     "list_agreements",
-     "search_sections"
-    ],
-    "retrieval_parameter": "target_counsel",
-    "value_kind": "exact_string"
-   },
    "target_industries": {
     "applies_to": [
      "agreements",
@@ -402,24 +345,6 @@
      "search_sections"
     ],
     "retrieval_parameter": "target_type",
-    "value_kind": "exact_string"
-   },
-   "targets": {
-    "applies_to": [
-     "agreements",
-     "sections"
-    ],
-    "examples": [
-     [
-      "Target A"
-     ]
-    ],
-    "recommended_tools": [
-     "search_agreements",
-     "list_agreements",
-     "search_sections"
-    ],
-    "retrieval_parameter": "target",
     "value_kind": "exact_string"
    },
    "transaction_considerations": {
@@ -592,8 +517,6 @@
    }
   },
   "fields": [
-   "targets",
-   "acquirers",
    "transaction_price_totals",
    "transaction_price_stocks",
    "transaction_price_cashes",
@@ -603,8 +526,6 @@
    "transaction_considerations",
    "target_types",
    "acquirer_types",
-   "target_counsels",
-   "acquirer_counsels",
    "target_industries",
    "acquirer_industries",
    "deal_statuses",
@@ -615,8 +536,15 @@
    "acquirer_pes"
   ],
   "industry_labels": {
+   "11": "Agriculture, Forestry, Fishing and Hunting",
    "111": "Crop Production",
    "1112": "Agriculture, Forestry, Fishing and Hunting"
+  },
+  "omitted_fields": {
+   "acquirer_counsels": 0,
+   "acquirers": 2,
+   "target_counsels": 1,
+   "targets": 3
   },
   "purposes": [
    "financial",
@@ -645,11 +573,8 @@
    "transaction_price_stocks": "transaction_price_stock",
    "transaction_price_totals": "transaction_price_total"
   },
-  "target_counsels": [
-   "Skadden, Arps, Slate, Meagher & Flom LLP",
-   "Wachtell, Lipton, Rosen & Katz"
-  ],
   "target_industries": [
+   "11",
    "111",
    "tech"
   ],
@@ -660,11 +585,6 @@
   "target_types": [
    "private",
    "public"
-  ],
-  "targets": [
-   "Company B",
-   "Farm Target",
-   "Target A"
   ],
   "transaction_considerations": [
    "cash",
@@ -745,6 +665,7 @@
  },
  "filter_options_industries": {
   "acquirer_industries": [
+   "11",
    "1112",
    "tech"
   ],
@@ -781,6 +702,7 @@
    "acquirer_industries"
   ],
   "industry_labels": {
+   "11": "Agriculture, Forestry, Fishing and Hunting",
    "111": "Crop Production",
    "1112": "Agriculture, Forestry, Fishing and Hunting"
   },
@@ -808,6 +730,7 @@
    "transaction_price_totals": "transaction_price_total"
   },
   "target_industries": [
+   "11",
    "111",
    "tech"
   ]
@@ -1196,7 +1119,7 @@
    "tier": "mcp"
   },
   "has_next": true,
-  "next_cursor": "eyJ2IjoyLCJzb3J0X2J5IjoiZmlsaW5nX2RhdGUiLCJzb3J0X2RpciI6ImRlc2MiLCJsYXN0X3NvcnRfdmFsdWUiOiIyMDIxLTA2LTE1IiwibGFzdF9hZ3JlZW1lbnRfdXVpZCI6ImEyIn0",
+  "next_cursor": "eyJ2IjozLCJzb3J0X2J5IjoiZmlsaW5nX2RhdGUiLCJzb3J0X2RpciI6ImRlc2MiLCJmaWx0ZXJzIjoiNDQxMzZmYTM1NWIzNjc4YSIsImxhc3Rfc29ydF92YWx1ZSI6IjIwMjEtMDYtMTUiLCJsYXN0X2FncmVlbWVudF91dWlkIjoiYTIifQ",
   "page_size": 2,
   "results": [
    {
@@ -1293,7 +1216,8 @@
   "interpretation": {
    "notes": [
     "The filter still includes unrecognized standard_id values (bogus-id). Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs.",
-    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent."
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent.",
+    "To say how often a clause appears, use search_agreements. It counts the matches and the labeled agreements."
    ],
    "unrecognized_standard_ids": [
     "bogus-id"
@@ -1781,7 +1705,7 @@
     "prefix_name_match"
    ],
    "notes": [
-    "The free-text query uses prefix matching on target and acquirer names."
+    "query found 3 target or acquirer name(s) in which a word starts with \"Target\". Case, accents, and punctuation do not matter. Check that each row names the company you mean."
    ],
    "taxonomy_filters": []
   },
@@ -1790,6 +1714,21 @@
   "page_size": 25,
   "prev_num": null,
   "results": [
+   {
+    "acquirer": "Grain Buyer",
+    "acquirer_counsel": [
+     "Skadden, Arps, Slate, Meagher & Flom LLP"
+    ],
+    "agreement_uuid": "a5",
+    "filing_date": "2022-09-09",
+    "pandects_url": "http://localhost:8080/agreements/a5",
+    "section_count": 1,
+    "target": "Farm Target",
+    "target_counsel": [],
+    "url": "http://example.com/a5",
+    "verified": false,
+    "year": 2022
+   },
    {
     "acquirer": "Acquirer A",
     "acquirer_counsel": [
@@ -1808,8 +1747,8 @@
     "year": 2020
    }
   ],
-  "returned_count": 1,
-  "total_count": 1,
+  "returned_count": 2,
+  "total_count": 2,
   "total_count_is_approximate": false,
   "total_pages": 1
  },
@@ -1880,7 +1819,7 @@
    "heuristics_used": [],
    "notes": [
     "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
-    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent.",
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent. Over all years and deals, 2 searchable agreements have clause-family labels. total_count counts sections, not agreements, so do not divide it by that number.",
     "Counts were computed exactly from the current filtered query."
    ],
    "taxonomy_filters": [
@@ -1965,7 +1904,7 @@
    "heuristics_used": [],
    "notes": [
     "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
-    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent.",
+    "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled agreements, so a missing result does not mean that the clause is absent. To say how often a clause appears, divide total_count by labeled_agreement_count, the labeled agreements that match the other filters.",
     "The filter still includes unrecognized standard_id values (bogus-id). Use get_clause_taxonomy or suggest_clause_families to obtain valid taxonomy IDs."
    ],
    "taxonomy_filters": [
@@ -1982,6 +1921,7 @@
     "bogus-id"
    ]
   },
+  "labeled_agreement_count": 2,
   "next_num": null,
   "page": 1,
   "page_size": 25,
@@ -2079,15 +2019,10 @@
   "total_pages": 1
  },
  "trends": {
-  "industries": {
-   "target_industries_by_year": [
-    {
-     "deal_count": 1,
-     "industry": "Crop Production",
-     "total_transaction_value": 50000000.0,
-     "year": 2020
-    }
-   ]
+  "omitted_sections": {
+   "naics_catalog": 2,
+   "pairings": 1,
+   "target_industries": 1
   },
   "ownership": {
    "buyer_type_matrix": [
@@ -2164,7 +2099,21 @@
    ]
   },
   "sections_returned": [
-   "ownership",
+   "ownership"
+  ]
+ },
+ "trends_industries": {
+  "industries": {
+   "target_industries_by_year": [
+    {
+     "deal_count": 1,
+     "industry": "Crop Production",
+     "total_transaction_value": 50000000.0,
+     "year": 2020
+    }
+   ]
+  },
+  "sections_returned": [
    "target_industries"
   ]
  }

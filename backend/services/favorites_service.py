@@ -20,7 +20,7 @@ from datetime import datetime
 from typing import Any, cast
 
 from marshmallow import Schema
-from sqlalchemy import func, insert
+from sqlalchemy import Text, cast as sql_cast, func, insert
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.services.filtering import agreement_is_public_eligible_expr
@@ -31,6 +31,8 @@ from backend.services.agreements.metadata import to_float_or_none
 from backend.services.taxonomy_service import standard_id_labels
 
 DEFAULT_PROJECT_NAME = "Scratchpad"
+PROJECT_NAME_TAKEN = "A project with that name already exists."
+TAG_NAME_TAKEN = "A tag with that name already exists."
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,37 @@ class NoteConflictError(Exception):
     def __init__(self, favorite: Any) -> None:
         super().__init__("The note was changed somewhere else.")
         self.favorite: Any = favorite
+
+
+# The account's page loads everything it saved at once, so an account has limits.
+MAX_FAVORITES = 5_000
+MAX_PROJECTS = 200
+MAX_TAGS = 500
+MAX_SAVED_CHARACTERS = 10_000_000
+
+
+def _refuse_over_limit(model: Any, *, user_id: str, limit: int, things: str) -> None:
+    """Refuse one more row of ``model`` when the account has ``limit`` of them."""
+    if model.query.filter_by(user_id=user_id).count() >= limit:
+        raise FavoritesError(409, f"You can save up to {limit:,} {things}. Delete some to add more.")
+
+
+def _refuse_too_much_text(deps: FavoritesDeps, *, user_id: str) -> None:
+    """Undo the change in progress when the notes and excerpts hold too much text."""
+    session = db_session(deps)
+    session.flush()
+    favorite = cast(Any, deps.Favorite)
+    notes, contexts = (
+        session.query(
+            func.coalesce(func.sum(func.length(favorite.note)), 0),
+            func.coalesce(func.sum(func.length(sql_cast(favorite.context, Text))), 0),
+        )
+        .filter(favorite.user_id == user_id)
+        .one()
+    )
+    if int(notes) + int(contexts) > MAX_SAVED_CHARACTERS:
+        session.rollback()
+        raise FavoritesError(409, "Your notes and excerpts are at the size limit. Delete some to add more.")
 
 
 def db_session(deps: FavoritesDeps) -> Any:
@@ -168,6 +201,16 @@ def ensure_default_project(deps: FavoritesDeps, *, user_id: str) -> Any:
         if project is None:
             raise
     return project
+
+
+def _commit_name(deps: FavoritesDeps, *, taken: str) -> None:
+    """Commit a new or changed name. Another request can take the name after the check."""
+    session = db_session(deps)
+    try:
+        session.commit()
+    except IntegrityError as exc:
+        session.rollback()
+        raise FavoritesError(409, taken) from exc
 
 
 def _owned_project(deps: FavoritesDeps, *, user_id: str, project_id: str) -> Any:
@@ -513,7 +556,8 @@ def create_project(deps: FavoritesDeps, *, user_id: str, name: str, color: str) 
     _ = ensure_default_project(deps, user_id=user_id)
     project_model = cast(Any, deps.FavoriteProject)
     if project_model.query.filter_by(user_id=user_id, name=name).first() is not None:
-        raise FavoritesError(409, "A project with that name already exists.")
+        raise FavoritesError(409, PROJECT_NAME_TAKEN)
+    _refuse_over_limit(project_model, user_id=user_id, limit=MAX_PROJECTS, things="projects")
     project = project_model()
     project.id = str(uuid.uuid4())
     project.user_id = user_id
@@ -522,7 +566,7 @@ def create_project(deps: FavoritesDeps, *, user_id: str, name: str, color: str) 
     project.is_default = False
     project.sort_order = _next_project_sort_order(deps, user_id=user_id)
     db_session(deps).add(project)
-    db_session(deps).commit()
+    _commit_name(deps, taken=PROJECT_NAME_TAKEN)
     return serialize_project(project)
 
 
@@ -541,13 +585,13 @@ def update_project(
                 user_id=user_id, name=new_name
             ).first()
             if clash is not None and clash.id != project.id:
-                raise FavoritesError(409, "A project with that name already exists.")
+                raise FavoritesError(409, PROJECT_NAME_TAKEN)
             project.name = new_name
     if "color" in data:
         project.color = cast(str, data["color"])
     if "sort_order" in data:
         project.sort_order = cast(int, data["sort_order"])
-    db_session(deps).commit()
+    _commit_name(deps, taken=PROJECT_NAME_TAKEN)
     return serialize_project(project)
 
 
@@ -561,7 +605,9 @@ def delete_project(
         raise FavoritesError(404, "Project not found.")
     if reassign_project_id:
         target = _owned_project(deps, user_id=user_id, project_id=reassign_project_id)
-        if target is None or target.id == project.id:
+        if target is None:
+            raise FavoritesError(404, "Project not found.")
+        if target.id == project.id:
             raise FavoritesError(400, "Choose a different project to reassign favorites.")
     else:
         default_project = ensure_default_project(deps, user_id=user_id)
@@ -675,6 +721,7 @@ def upsert_favorite(
     fav = item.first()
     created = False
     if fav is None:
+        _refuse_over_limit(favorite, user_id=user_id, limit=MAX_FAVORITES, things="favorites")
         fav = favorite(
             id=str(uuid.uuid4()),
             user_id=user_id,
@@ -703,6 +750,8 @@ def upsert_favorite(
             fav.project_id = project_id
         fav.updated_at = deps._utc_now()
     ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id)
+    if note or context:
+        _refuse_too_much_text(deps, user_id=user_id)
     session.commit()
     return fav, created
 
@@ -749,6 +798,7 @@ def update_favorite(
     if "note" in data:
         note_val = data.get("note")
         note = note_val.strip() if isinstance(note_val, str) and note_val.strip() else None
+        grows = len(note or "") > len(fav.note or "")
         if "base_note" not in data:
             fav.note = note
         elif not _save_note_if_unchanged(
@@ -756,6 +806,8 @@ def update_favorite(
         ):
             session.rollback()
             raise NoteConflictError(_owned_favorite(deps, user_id=user_id, favorite_id=favorite_id))
+        if grows:
+            _refuse_too_much_text(deps, user_id=user_id)
     fav.updated_at = deps._utc_now()
     session.commit()
     return fav
@@ -954,13 +1006,23 @@ def create_tag(
     existing = tag_model.query.filter_by(user_id=user_id, name=name).first()
     if existing is not None:
         return serialize_tag(existing), False
+    _refuse_over_limit(tag_model, user_id=user_id, limit=MAX_TAGS, things="tags")
     tag = tag_model()
     tag.id = str(uuid.uuid4())
     tag.user_id = user_id
     tag.name = name
     tag.color = color
-    db_session(deps).add(tag)
-    db_session(deps).commit()
+    session = db_session(deps)
+    session.add(tag)
+    try:
+        session.commit()
+    except IntegrityError:
+        # Another request created the tag after the check above.
+        session.rollback()
+        existing = tag_model.query.filter_by(user_id=user_id, name=name).first()
+        if existing is None:
+            raise
+        return serialize_tag(existing), False
     return serialize_tag(tag), True
 
 
@@ -978,11 +1040,11 @@ def update_tag(
         if new_name != tag.name:
             clash = tag_model.query.filter_by(user_id=user_id, name=new_name).first()
             if clash is not None and clash.id != tag.id:
-                raise FavoritesError(409, "A tag with that name already exists.")
+                raise FavoritesError(409, TAG_NAME_TAKEN)
             tag.name = new_name
     if "color" in data:
         tag.color = cast(str, data["color"])
-    db_session(deps).commit()
+    _commit_name(deps, taken=TAG_NAME_TAKEN)
     return serialize_tag(tag)
 
 

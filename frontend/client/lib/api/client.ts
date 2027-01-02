@@ -69,9 +69,9 @@ export function isAbortError(error: unknown): boolean {
   );
 }
 
-/** Best human-readable message for any thrown value. */
+/** Best human-readable message for any thrown value. One word, such as "CancelledError", is an internal name. */
 export function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof Error && error.message.trim()) return error.message;
+  if (error instanceof Error && error.message.trim().includes(" ")) return error.message;
   return fallback;
 }
 

@@ -1,14 +1,19 @@
-"""Maintainer notification emails: new sign-ups and user issue reports.
+"""Emails that the backend sends by itself: sign-up notices, existing-account notices,
+security notices, welcomes and issue reports.
 
-Both go to ``admin_notification_email()``. Sign-up notifications are best
-effort. For issue reports the email is the only copy, so check acceptance.
+Sign-up notices and issue reports go to ``admin_notification_email()``. All but
+the issue reports are best effort. For issue reports the email is the only copy,
+so check acceptance.
 """
 
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any, cast
+
+from flask import current_app
 
 from backend.core.ids import SECTION_ID_RE, UUID_RE
 from backend.auth import email_runtime
@@ -33,6 +38,13 @@ def admin_notification_email() -> str:
     return configured or _DEFAULT_ADMIN_NOTIFICATION_EMAIL
 
 
+def _run_in_background(send: Callable[[], None]) -> None:
+    """Use the async side-effect queue when it is enabled and has room."""
+    runner = async_task_runner()
+    if runner is None or not runner.enqueue(send):
+        send()
+
+
 def send_signup_notification_email(
     *,
     new_user_email: str,
@@ -40,13 +52,9 @@ def send_signup_notification_email(
     signed_up_at: datetime,
     full_name: str | None = None,
 ) -> None:
-    """Notify the maintainer of a sign-up and send the user's welcome email.
-
-    Runs on the async side-effect queue when it is enabled and has room.
-    """
-    display_name = (
-        full_name.strip() if isinstance(full_name, str) and full_name.strip() else "Not provided"
-    )
+    """Notify the maintainer of a sign-up."""
+    # One line: a name with a line break could add lines that look like ours.
+    display_name = " ".join((full_name or "").split())[:200] or "Not provided"
     text = "\n".join(
         [
             "A new user just signed up on Pandects.",
@@ -66,11 +74,83 @@ def send_signup_notification_email(
             subject="New Pandects signup",
             text=text,
         )
-        email_runtime.send_welcome_email(to_email=new_user_email, name=full_name)
 
-    runner = async_task_runner()
-    if runner is None or not runner.enqueue(_send):
-        _send()
+    _run_in_background(_send)
+
+
+def send_welcome_email(*, to_email: str, full_name: str | None = None) -> None:
+    """Welcome a person whose account just got its verified email.
+
+    The account is already open, so a failure is logged and never raised.
+    """
+
+    def _send() -> None:
+        try:
+            email_runtime.send_welcome_email(to_email=to_email, name=full_name)
+        except Exception:
+            current_app.logger.exception("Welcome email failed.")
+
+    _run_in_background(_send)
+
+
+def send_account_exists_email(*, to_email: str) -> None:
+    """Tell the owner of a verified account that a sign-up used its address.
+
+    The sign-up answer must not show whether an account exists, so a failure is
+    logged and never raised.
+    """
+
+    def _send() -> None:
+        try:
+            email_runtime.send_account_exists_email(to_email=to_email)
+        except Exception:
+            current_app.logger.exception("Existing-account email failed.")
+
+    _run_in_background(_send)
+
+
+def _send_security_notice(*, to_email: str, title: str, message: str) -> None:
+    """The change is already made, so a failure is logged and never raised."""
+
+    def _send() -> None:
+        try:
+            email_runtime.send_security_notice_email(
+                to_email=to_email, title=title, message=message
+            )
+        except Exception:
+            current_app.logger.exception("Security notice email failed.")
+
+    _run_in_background(_send)
+
+
+def send_password_changed_email(*, to_email: str) -> None:
+    _send_security_notice(
+        to_email=to_email,
+        title="Your password was changed",
+        message=(
+            "The password of your Pandects account was just changed. "
+            "This signed out every browser and disconnected every AI app."
+        ),
+    )
+
+
+def send_api_key_created_email(*, to_email: str) -> None:
+    _send_security_notice(
+        to_email=to_email,
+        title="New API key on your account",
+        message="A new API key was just created on your Pandects account.",
+    )
+
+
+def send_sign_in_method_added_email(*, to_email: str) -> None:
+    _send_security_notice(
+        to_email=to_email,
+        title="New sign-in method on your account",
+        message=(
+            "Another sign-in was just linked to your Pandects account. "
+            "It can now open your account. Resetting your password removes it."
+        ),
+    )
 
 
 def send_flag_notification_email(
@@ -130,6 +210,11 @@ def is_agreement_section_eligible(agreement_uuid: str, section_uuid: str | None)
 __all__ = [
     "admin_notification_email",
     "is_agreement_section_eligible",
+    "send_account_exists_email",
+    "send_api_key_created_email",
+    "send_sign_in_method_added_email",
     "send_flag_notification_email",
+    "send_password_changed_email",
     "send_signup_notification_email",
+    "send_welcome_email",
 ]

@@ -26,10 +26,10 @@ def _labels_dict_field(description: str) -> fields.Dict:
     )
 
 
-PeSide = Literal["target", "acquirer"]
+DealSide = Literal["target", "acquirer"]
 
 
-def pe_flag_description(side: PeSide, *, as_filter: bool = False) -> str:
+def pe_flag_description(side: DealSide, *, as_filter: bool = False) -> str:
     if side == "target":
         meaning = (
             "A named private equity buyout sponsor holds a majority stake in the target or controls it."
@@ -44,7 +44,7 @@ def pe_flag_description(side: PeSide, *, as_filter: bool = False) -> str:
     return f"{meaning} Values are 1 for yes, 0 for no, and null for unknown."
 
 
-def pe_flag_field(side: PeSide, *, required: bool = False) -> fields.Bool:
+def pe_flag_field(side: DealSide, *, required: bool = False) -> fields.Bool:
     """`target_pe` / `acquirer_pe`: the database stores a 0/1 flag, and marshmallow's
     Boolean field passes it through unchanged on dump, so the documented type is the
     integer the response actually carries."""
@@ -135,7 +135,7 @@ class TaxClauseStandardIdLabelsSchema(Schema):
 
 __all__ = [
     "IndustryLabelsSchema",
-    "PeSide",
+    "DealSide",
     "StandardIdLabelsSchema",
     "TaxClauseStandardIdLabelsSchema",
     "TaxStandardIdLabelsSchema",

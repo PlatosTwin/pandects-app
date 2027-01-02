@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { buildSeoHtmlBlock, buildSeoPage } from "@shared/seo-helpers.mjs";
-import { applySeo, getSeoForPath } from "./seo";
+import { applySeo, applySeoForLocation, getSeoForPath } from "./seo";
 
 const ORIGIN = "https://pandects.org";
 
@@ -43,6 +43,36 @@ describe("client SEO update", () => {
     expect(document.head.querySelectorAll('meta[name="robots"]')).toHaveLength(1);
     expect(document.head.querySelectorAll('script[type="application/ld+json"]')).toHaveLength(1);
     expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(`${ORIGIN}/bulk-data`);
+  });
+
+  it("keeps a served head until the address or its robots rule changes", () => {
+    const { origin } = window.location;
+    const jsonLd = () => document.head.querySelector('script[type="application/ld+json"]')?.textContent;
+    document.head.innerHTML = buildSeoHtmlBlock({
+      ...buildSeoPage("/search", "", origin),
+      jsonLd: '{"served":true}',
+    });
+    applySeoForLocation("/search");
+    expect(jsonLd()).toBe('{"served":true}');
+
+    applySeoForLocation("/search", "?q=fee");
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,follow");
+    applySeoForLocation("/about");
+    expect(jsonLd()).toBe(buildSeoPage("/about", "", origin).jsonLd);
+  });
+
+  it("leaves the search policy of a served agreement alone", () => {
+    const path = "/agreements/0fda38e0-7c88-50ad-ae06-b69ce29d868e";
+    // The served address is the public one, whatever host shows the page.
+    document.head.innerHTML = buildSeoHtmlBlock({ ...buildSeoPage(path, "", ORIGIN), robots: "index,follow" });
+    document.title = "The deal";
+    for (const [address, search] of [[path, ""], [path, "?focusSectionUuid=x"], [path.toUpperCase().replace("/AGREEMENTS", "/agreements"), ""]]) {
+      applySeoForLocation(address, search);
+      expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("index,follow");
+      expect(document.title).toBe("The deal");
+    }
+    applySeoForLocation(`${path}/transaction-structure`);
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute("content")).toBe("noindex,follow");
   });
 
   it("writes the 22 meta tags and the canonical link", () => {

@@ -8,6 +8,8 @@ from typing import cast
 from etl.domain.i_tx_metadata import (
     build_tx_metadata_request_body_web_search_only,
     build_web_search_retry_context,
+    _dedupe_citations,
+    _prefer_stored_citations,
     merge_retry_web_search_response,
     stamp_citation_model,
     parse_tx_metadata_response_text_web_search,
@@ -797,6 +799,52 @@ class TxMetadataDomainTests(unittest.TestCase):
         citations = cast(list[dict[str, object]], cast(dict[str, object], merged["metadata_sources"])["citations"])
         self.assertEqual(citations, [stored, {**self._citation("deal_status"), "model": "gpt-5.4"}])
 
+    def test_merge_retry_keeps_a_stored_citation_without_an_excerpt(self) -> None:
+        stored = [self._citation(field) for field in ("target_public", "close_date")]
+        for citation in stored:
+            del citation["excerpt"]
+        agreement = self._requeue_agreement_row()
+        agreement["metadata_sources"] = json.dumps({"metadata_sources": {"citations": stored, "notes": None}})
+        retry_payload = self._valid_web_search_obj()
+        retry_payload["target_public"] = None
+        sources = cast(dict[str, list[dict[str, object]]], retry_payload["metadata_sources"])
+        sources["citations"] = [c for c in sources["citations"] if c["field"] != "target_public"]
+
+        merged = merge_retry_web_search_response(agreement=agreement, tx_metadata_obj=retry_payload)
+
+        self.assertEqual(merged["target_public"], True)
+        citations = cast(list[dict[str, object]], cast(dict[str, object], merged["metadata_sources"])["citations"])
+        self.assertIn(stored[0], citations)
+        # The stored citation covers its field, so the builder takes the merged answer.
+        params = build_tx_metadata_update_params_web_search_only(
+            agreement_uuid="agreement-1", tx_metadata_obj=merged, response_usage=self._usage()
+        )
+        self.assertEqual(params["target_type"], "public")
+
+        # A new answer still needs an excerpt for every citation, on a first pass and on a retry.
+        del sources["citations"][0]["excerpt"]
+        for initial_pass in (0, 1):
+            with self.subTest(initial_pass=initial_pass), self.assertRaisesRegex(TypeError, r"citations\[0\].excerpt"):
+                _ = merge_retry_web_search_response(
+                    agreement={**agreement, "initial_metadata_pass": initial_pass}, tx_metadata_obj=retry_payload
+                )
+
+    def test_update_params_reject_an_empty_excerpt(self) -> None:
+        for excerpt in ("", " ", None, 5):
+            with self.subTest(excerpt=excerpt):
+                payload = self._valid_web_search_obj()
+                sources = cast(dict[str, list[dict[str, object]]], payload["metadata_sources"])
+                sources["citations"][0]["excerpt"] = excerpt
+                with self.assertRaisesRegex(TypeError, "excerpt must be a non-empty string"):
+                    _ = build_tx_metadata_update_params_web_search_only(
+                        agreement_uuid="agreement-1", tx_metadata_obj=payload, response_usage=self._usage()
+                    )
+
+    def test_a_new_quote_is_kept_beside_a_stored_citation_without_one(self) -> None:
+        quoted = {**self._citation("close_date"), "quote_check": "no saved copy"}
+        bare = {k: v for k, v in self._citation("close_date").items() if k != "excerpt"}
+        self.assertEqual(_dedupe_citations([*_prefer_stored_citations([quoted], [bare]), bare]), [quoted, bare])
+
     def test_stamp_citation_model_leaves_malformed_sources_to_the_builder(self) -> None:
         for sources in (None, [], {"citations": None}, {"citations": ["x"]}):
             with self.subTest(sources=sources):
@@ -1196,6 +1244,16 @@ class TxMetadataDomainTests(unittest.TestCase):
             _ = _validate_naics(52, field_name="target_industry")
         with self.assertRaisesRegex(TypeError, "^target_industry must be a 2- or 3-digit NAICS code string or null.$"):
             _ = _validate_naics("5231", field_name="target_industry")
+
+    def test_an_industry_code_must_be_in_the_catalog(self) -> None:
+        # NAICS 2022 codes, sector 92's other parts, and numbers that are no code.
+        for code in ("513", "516", "459", "922", "283", "679", "38"):
+            with self.subTest(code=code), self.assertRaisesRegex(TypeError, f"^acquirer_industry {code} is not a code"):
+                _ = _validate_naics(code, field_name="acquirer_industry")
+        for code in ("511", "453", "92", "31"):
+            self.assertEqual(_validate_naics(code, field_name="acquirer_industry"), code)
+
+    def test_field_validators_read_dates(self) -> None:
         self.assertIsNone(_validate_date_str(None, field_name="close_date"))
         self.assertEqual(_validate_date_str(" 2024-02-29 ", field_name="close_date"), "2024-02-29")
         with self.assertRaisesRegex(TypeError, "^close_date must be a string or null.$"):

@@ -13,6 +13,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from backend.core.caching import clear_all_ttl_caches
 from backend.core.pagination import MAX_PAGING_VALUE
 from backend.schemas.public_api import AgreementResponseSchema
+from backend.services.redaction import MAX_NEIGHBOR_SECTIONS
+from backend.services.search_counts import search_count_store
 
 from backend.tests.support.main_dataset import MainRoutesTestCase
 from backend.tests.support.assertions import assert_error
@@ -573,7 +575,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
     def test_search_agreements_count_mode_exact_bypasses_cache(self):
         import backend.services.search_counts as search_counts
 
-        self._seed_industry_agreements(industry="zexact", count=4)
+        self._seed_industry_agreements(industry="zexact", count=6)
         client = self.app.test_client()
 
         original = search_counts.exact_query_count
@@ -720,8 +722,31 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertEqual(res.status_code, 400)
         self.assertEqual(
             res.get_json(),
-            {"error": "bad_request", "message": "neighborSections must be between 0 and 5."},
+            {"error": "bad_request", "message": "neighbor_sections must be between 0 and 5."},
         )
+
+    def test_api_document_gives_the_neighbor_range_that_the_route_enforces(self):
+        spec = self.client.get("/openapi.json").get_json()
+        for path in ("/v1/agreements/{agreement_uuid}", "/v1/agreements/{agreement_uuid}/reader-index"):
+            with self.subTest(path=path):
+                schema = next(
+                    p["schema"] for p in spec["paths"][path]["get"]["parameters"] if p["name"] == "neighbor_sections"
+                )
+                self.assertEqual((schema["minimum"], schema["maximum"]), (0, MAX_NEIGHBOR_SECTIONS))
+
+    def test_an_unknown_record_id_gets_a_message_about_the_id(self):
+        unknown = "00000000-0000-0000-0000-0000000000ff"
+        for path, message in (
+            (f"/v1/agreements/{unknown}", "No agreement has this agreement_uuid."),
+            (f"/v1/agreements/{unknown}/sections", "No agreement has this agreement_uuid."),
+            (f"/v1/agreements/{unknown}/tax-clauses", "No agreement has this agreement_uuid."),
+            (f"/v1/agreements/{unknown}/reader-index", "No reader index exists for this agreement_uuid."),
+            (f"/v1/sections/{unknown}", "No section has this section_uuid."),
+            (f"/v1/sections/{unknown}/tax-clauses", "No section has this section_uuid."),
+        ):
+            with self.subTest(path=path):
+                body = assert_error(self, self.client.get(path), 404, "not_found")
+                self.assertEqual(body["message"], message)
 
     def test_open_agreement_is_readable_in_full_by_everyone(self):
         payload = self._seed_reader_index()
@@ -871,6 +896,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertTrue(body["is_redacted"])
         self.assertEqual(body["terms"][0]["decls"], [{"redacted": True, "label": "Section 1.2"}])
         self.assertEqual(list(body["uses"]), [f"{self._KEEP}/0"])
+        self.assertEqual(body["terms"][0]["use_count"], 2)
         self.assertEqual([x["text"] for x in body["xrefs"]], ["Section 1.2"])
         self.assertEqual(body["outline"][0]["children"][0]["title"], "")
         # an inferred number is not hidden text: the flag stays on both nodes
@@ -878,9 +904,9 @@ class AgreementRoutesTests(MainRoutesTestCase):
         self.assertTrue(body["outline"][0]["children"][0]["inferred"])
         self.assertNotIn("HIDE", res.get_data(as_text=True))
         # the redacted variant has its own validator: redaction rules version and window
-        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r4-{self._KEEP}-0"')
+        self.assertEqual(res.headers["ETag"], f'W/"2-0.4.0-r5-{self._KEEP}-0"')
         self.assertEqual(
-            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r4--1"'
+            client.get("/v1/agreements/a1/reader-index").headers["ETag"], 'W/"2-0.4.0-r5--1"'
         )
 
         wide = client.get(f"/v1/agreements/a1/reader-index?focus_section_uuid={self._KEEP}&neighbor_sections=1")
@@ -1498,7 +1524,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
                     }
                     self.assertEqual(matched, {"a1": "Societe Generale", "a2": "Société Générale"})
 
-    def test_search_requires_the_literal_apostrophe_before_pagination_and_counts(self):
+    def test_straight_and_curly_apostrophes_match_each_other_and_nothing_else(self):
         self._seed_text_search_rows()
         self.addCleanup(self._clear_text_search_rows)
         with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -1519,13 +1545,15 @@ class AgreementRoutesTests(MainRoutesTestCase):
             for endpoint in ("sections", "search/agreements"):
                 for mode, query, expected in (
                     ("all_terms", "borrower’s consent", ["a2"]),
-                    ("all_terms", "borrower's consent", []),
+                    ("all_terms", "borrower's consent", ["a2"]),
+                    ("all_terms", "borrower’s O’Neil's", ["a2"]),
                     ("all_terms", "borrower’s O'Nei*", ["a2"]),
-                    ("all_terms", "borrower’s O'Neil’s", []),
-                    ("any_terms", "borrower’s", ["a2"]),
-                    ("any_terms", "borrower's def*", ["a1"]),
+                    ("all_terms", "borrower's lender's", []),
+                    ("any_terms", "borrower's", ["a2"]),
+                    ("any_terms", "lender's def*", ["a1"]),
                     ("any_terms", "borrower’s defer", ["a2", "a1"]),
                     ("phrase", "borrower’s consent", ["a2"]),
+                    ("phrase", "borrower's consent requires o’neil's", ["a2"]),
                 ):
                     with self.subTest(endpoint=endpoint, mode=mode, query=query):
                         params = {"text_query": query, "text_match_mode": mode, "count_mode": "exact"}
@@ -1534,7 +1562,7 @@ class AgreementRoutesTests(MainRoutesTestCase):
                         self.assertEqual(response.status_code, 200, body)
                         self.assertEqual([row["agreement_uuid"] for row in body["results"]], expected)
                         self.assertEqual(body["total_count"], len(expected))
-                        if endpoint == "search/agreements" and query == "borrower’s consent" and mode == "all_terms":
+                        if endpoint == "search/agreements" and query == "borrower's consent":
                             preview = body["results"][0]["matched_sections"][0]
                             self.assertEqual(preview["matched_terms"], ["Borrower’s", "consent"])
 
@@ -1764,12 +1792,15 @@ class AgreementRoutesTests(MainRoutesTestCase):
                 self.assertEqual(res.status_code, status)
                 if status == 422:
                     self.assertIn("text_query", json.dumps(res.get_json()).lower())
+                    # The site offers "Try again" for this 422 only, and knows it by these words
+                    # (isSearchTimeout in frontend/client/hooks/use-search.ts).
+                    self.assertIn("within the time limit", res.get_json()["message"])
 
     def test_search_agreements_text_count_falls_back_to_lower_bound(self):
         self._seed_text_search_rows()
         try:
             with self._sqlite_text_search(), patch(
-                "backend.services.agreements.search.budgeted_exact_count", return_value=None
+                "backend.services.text_search_plans.budgeted_exact_count", return_value=None
             ):
                 res = self.app.test_client().get(
                     "/v1/search/agreements?text_query=termination+fee&text_match_mode=all_terms"
@@ -1785,11 +1816,28 @@ class AgreementRoutesTests(MainRoutesTestCase):
         finally:
             self._clear_text_search_rows()
 
+    def test_a_page_in_date_order_gets_no_automatic_count(self):
+        self._seed_text_search_rows()
+        self.addCleanup(self._clear_text_search_rows)
+        client = self.app.test_client()
+        for endpoint in ("search/agreements", "sections"):
+            path = f"/v1/{endpoint}?text_query=termination+fee&page_size=1"
+            with self.subTest(endpoint=endpoint), self._sqlite_text_search():
+                search_count_store.clear()
+                body = client.get(path).get_json()
+                exact = client.get(f"{path}&count_mode=exact").get_json()
+                self.assertEqual(body["results"], exact["results"])
+                self.assertTrue(body["has_next"])
+                self.assertEqual(body["count_metadata"]["method"], "filtered_lower_bound")
+                self.assertEqual(exact["count_metadata"]["method"], "query_count")
+                # Two match, so the bound after a page of one is the total too.
+                self.assertEqual((body["total_count"], exact["total_count"]), (2, 2))
+
     def test_past_end_text_search_does_not_claim_the_offset_as_a_lower_bound(self):
         self._seed_text_search_rows()
         try:
             with self._sqlite_text_search(), patch(
-                "backend.services.agreements.search.budgeted_exact_count", return_value=None
+                "backend.services.text_search_plans.budgeted_exact_count", return_value=None
             ):
                 response = self.client.get(
                     "/v1/search/agreements?text_query=termination+fee&text_match_mode=all_terms"

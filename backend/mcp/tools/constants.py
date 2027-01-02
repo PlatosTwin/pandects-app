@@ -27,6 +27,33 @@ _FILTER_OPTIONS_FIELDS = (
     "target_pes",
     "acquirer_pes",
 )
+# Name lists with hundreds or thousands of entries. list_filter_options returns them only
+# on request, so that its default answer fits in a model context.
+_FILTER_OPTIONS_NAME_FIELDS = ("targets", "acquirers", "target_counsels", "acquirer_counsels")
+# The filter argument that takes the values of each list_filter_options field.
+_FILTER_OPTION_PARAMETERS: dict[str, str] = {
+    "targets": "target",
+    "acquirers": "acquirer",
+    "transaction_price_totals": "transaction_price_total",
+    "transaction_price_stocks": "transaction_price_stock",
+    "transaction_price_cashes": "transaction_price_cash",
+    "transaction_price_assets": "transaction_price_assets",
+    "transaction_price_rollovers": "transaction_price_rollover",
+    "transaction_price_buyer_owned": "transaction_price_buyer_owned",
+    "transaction_considerations": "transaction_consideration",
+    "target_types": "target_type",
+    "acquirer_types": "acquirer_type",
+    "target_counsels": "target_counsel",
+    "acquirer_counsels": "acquirer_counsel",
+    "target_industries": "target_industry",
+    "acquirer_industries": "acquirer_industry",
+    "deal_statuses": "deal_status",
+    "attitudes": "attitude",
+    "deal_types": "deal_type",
+    "purposes": "purpose",
+    "target_pes": "target_pe",
+    "acquirer_pes": "acquirer_pe",
+}
 _STRUCTURED_FILTER_ARRAY_FIELDS = (
     "year",
     "target",
@@ -85,9 +112,9 @@ _CAPABILITIES_SECTION_DESCRIPTIONS: dict[str, str] = {
     "tools": "Full per-tool records: schemas, examples, response examples, access and limits. Large; narrow it with tool_names.",
 }
 _TRENDS_SECTIONS_ALL = ("ownership", "target_industries", "pairings", "naics_catalog")
-# pairings (every industry x industry cell) and naics_catalog (full hierarchy) are
-# large; exclude them by default so the response stays small enough for an LLM context.
-_TRENDS_SECTIONS_DEFAULT = ("ownership", "target_industries")
+# The other sections hold over a thousand rows or repeat get_naics_catalog; exclude them by
+# default so the response stays small enough for an LLM context.
+_TRENDS_SECTIONS_DEFAULT = ("ownership",)
 _LIST_AGREEMENTS_ROW_FIELDS = (
     "agreement_uuid",
     "year",
@@ -135,6 +162,8 @@ _SEARCH_AGREEMENTS_ROW_FIELDS = (
     "url",
     "pandects_url",
     "verified",
+    "transaction_price_total",
+    "deal_status",
     "section_count",
     "target_counsel",
     "acquirer_counsel",

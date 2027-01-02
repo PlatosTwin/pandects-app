@@ -289,9 +289,9 @@ class TaxonomyServiceTests(MainDbTestCase):
         )
         self.assertEqual(res.status_code, 200)
         body = res.get_json()
-        self.assertEqual(body["target_industries"], ["311", "tech"])
+        self.assertEqual(body["target_industries"], ["31", "311", "tech"])
         self.assertEqual(
-            body["industry_labels"], {"311": "Food Manufacturing", "51": "Information"}
+            body["industry_labels"], {"31": "Manufacturing", "311": "Food Manufacturing", "51": "Information"}
         )
 
 

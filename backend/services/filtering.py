@@ -215,7 +215,7 @@ def pe_flag_values(values: Iterable[object]) -> list[int]:
     return mapped
 
 
-# Exact-match list filters, keyed by both the request argument and the column name.
+# List filters, keyed by both the request argument and the column name.
 AGREEMENT_LIST_FILTER_FIELDS: tuple[str, ...] = (
     "target",
     "acquirer",
@@ -229,6 +229,8 @@ AGREEMENT_LIST_FILTER_FIELDS: tuple[str, ...] = (
     "deal_type",
     "purpose",
 )
+# NAICS codes. A sector code here also matches its subsectors (``industry_code_filter``).
+INDUSTRY_FILTER_FIELDS: tuple[str, ...] = ("target_industry", "acquirer_industry")
 AGREEMENT_PRICE_FILTER_FIELDS: tuple[str, ...] = (
     "transaction_price_total",
     "transaction_price_stock",
@@ -244,6 +246,23 @@ AGREEMENT_RANGE_FILTER_FIELDS: tuple[str, ...] = (
     "filed_after",
     "filed_before",
 )
+
+
+def is_sector_code(value: str) -> bool:
+    return len(value) == 2 and value.isdecimal()
+
+
+def industry_code_filter(column: Any, codes: Iterable[str]) -> ColumnElement[bool]:
+    """Match NAICS codes. A two-digit sector code also matches each code under it.
+
+    Agreements store the subsector (``621``), and the catalogs list the sectors
+    (``62``) first. Every code under a sector starts with the sector's two digits.
+    """
+    requested = list(codes)
+    exact = [code for code in requested if not is_sector_code(code)]
+    # A prefix LIKE keeps the index range that IN had.
+    sectors = [column.like(f"{code}%") for code in requested if is_sector_code(code)]
+    return or_(*([column.in_(exact)] if exact else []), *sectors)
 
 
 def _list_arg(args: Mapping[str, object], key: str) -> list[Any]:
@@ -278,6 +297,8 @@ def agreement_filter_predicates(
     - ``year_min`` / ``year_max``: inclusive filing-year bounds.
     - ``filed_after`` (inclusive) / ``filed_before`` (exclusive): ISO dates.
     - list filters (``target``, ``deal_type``, ...): exact match on any value.
+    - ``target_industry`` / ``acquirer_industry``: any of the NAICS codes. A two-digit
+      sector code also matches its subsectors.
     - price buckets: any of the named buckets. The request schemas reject names
       outside ``TRANSACTION_PRICE_BUCKETS``; one that still reaches here is ignored.
     - ``target_counsel`` / ``acquirer_counsel``: canonical firm on that side;
@@ -352,14 +373,12 @@ def agreement_filter_predicates(
     if any_counsel_subquery is not None:
         predicates.append(cols.agreement_uuid.in_(any_counsel_subquery))
 
-    for field_name in (
-        "target_industry",
-        "acquirer_industry",
-        "deal_status",
-        "attitude",
-        "deal_type",
-        "purpose",
-    ):
+    for field_name in INDUSTRY_FILTER_FIELDS:
+        values = _list_arg(args, field_name)
+        if values:
+            predicates.append(industry_code_filter(getattr(cols, field_name), values))
+
+    for field_name in ("deal_status", "attitude", "deal_type", "purpose"):
         values = _list_arg(args, field_name)
         if values:
             predicates.append(getattr(cols, field_name).in_(values))
@@ -426,6 +445,7 @@ __all__ = [
     "AGREEMENT_PRICE_FILTER_FIELDS",
     "TRANSACTION_PRICE_BUCKETS",
     "AGREEMENT_RANGE_FILTER_FIELDS",
+    "INDUSTRY_FILTER_FIELDS",
     "agreement_filter_predicates",
     "agreement_is_public_eligible_expr",
     "apply_agreement_filters",
@@ -435,7 +455,9 @@ __all__ = [
     "escape_like_literal",
     "has_agreement_filters",
     "ineligible_agreement_uuids_query",
+    "industry_code_filter",
     "is_filing_year_query",
+    "is_sector_code",
     "join_indexed_label_sections",
     "numeric_transaction_price",
     "pe_flag_values",

@@ -38,12 +38,14 @@ def _first_string(obj: object, *keys: str) -> str | None:
 
 
 def parse_auth_notification(
-    payload: dict[str, object],
+    payload: dict[str, object], *, site_url: str
 ) -> tuple[str, str, str, str | None] | None:
     """Zitadel email notification -> ``(kind, recipient, action_url, code)``.
 
     ``kind`` is ``"verify-email"`` or ``"reset-password"``; anything else is
-    not ours to deliver and yields None.
+    not ours to deliver and yields None. So does a link that is not on
+    ``site_url``: Zitadel lets a user have a code for any address sent in a link
+    of their choice, and Pandects must not send such a link in its own email.
     """
     template_data = _first_dict(payload, "templateData", "template_data")
     context_info = _first_dict(payload, "contextInfo", "context_info")
@@ -60,9 +62,9 @@ def parse_auth_notification(
 
     if action_url is None or recipient is None:
         return None
-    if "/verify-email" in action_url:
+    if action_url.startswith(f"{site_url}/verify-email?"):
         return ("verify-email", recipient, action_url, code)
-    if "/reset-password/confirm" in action_url:
+    if action_url.startswith(f"{site_url}/reset-password/confirm?"):
         return ("reset-password", recipient, action_url, code)
     return None
 
@@ -101,7 +103,9 @@ def link_external_identity_for_user(
 ) -> tuple[str, Any, int]:
     """Attach an external identity to ``user``: ``(status, link, http_status)``.
 
-    409 when the identity already belongs to a different account.
+    409 when the identity already belongs to a different account. The caller
+    holds the lock on ``user``, so a password reset cannot miss the new link.
+    The owner gets an email: the identity opens the account from now on.
     """
     existing = deps.AuthExternalSubject.query.filter_by(
         issuer=external_identity.issuer,
@@ -119,7 +123,9 @@ def link_external_identity_for_user(
     )
     deps.db.session.add(link)
     deps._record_signon_event(user_id=user.id, provider=provider_name, action="link")
+    owner_email = user.email
     deps.db.session.commit()
+    deps._send_sign_in_method_added_email(to_email=owner_email)
     return ("linked", link, 201)
 
 
@@ -157,8 +163,8 @@ def lock_user(deps: AuthDeps, user: Any, *, exclusive: bool = False) -> Any:
 
     On PostgreSQL a request that waits longer than ``_LOCK_WAIT_SECONDS`` gets
     a database error, which the routes answer with a 503. A password reset and
-    an account deletion (``exclusive``) wait as long as it takes: a sign-in in
-    flight must not be able to stop them.
+    an account deletion (``exclusive``) wait longer, up to the limit for the whole
+    connection in ``core/config.py``: a sign-in in flight should not stop them.
     """
     connection = deps.db.session.connection(bind_arguments={"mapper": deps.AuthUser})
     limited = not exclusive and connection.dialect.name == "postgresql"
@@ -199,13 +205,17 @@ def _open_pending_account(
 
 def resolve_user_from_external_identity(
     deps: AuthDeps, *, external_identity: Any, email_proven: bool = False
-) -> tuple[str, Any]:
-    """Find or create the local user for an external identity: ``(action, user)``.
+) -> tuple[str, Any, bool, bool]:
+    """Find or create the local user for an external identity.
 
-    ``action`` is ``"login"`` or ``"register"``. Adds the subject link when
-    missing; the caller commits. ``email_proven`` says that this request
-    proved who owns the email (an emailed code, or Google). Only then does a
-    pending account open. A password check does not prove it.
+    Returns ``(action, user, opened, added_method)``.
+
+    ``action`` is ``"login"`` or ``"register"``. ``opened`` says that the
+    account got its verified email in this request, which happens once. Adds
+    the subject link when missing; the caller commits. ``added_method`` says that
+    the account was open already and had another sign-in. ``email_proven`` says
+    that this request proved who owns the email (an emailed code, or Google).
+    Only then does a pending account open. A password check does not prove it.
     """
     existing_link = deps.AuthExternalSubject.query.filter_by(
         issuer=external_identity.issuer,
@@ -215,11 +225,12 @@ def resolve_user_from_external_identity(
         user = deps.db.session.get(deps.AuthUser, existing_link.user_id)
         if user is None or is_deleted_account_email(user.email):
             abort(401, description="Linked account no longer exists.")
-        if user.email_verified_at is None:
+        opened = user.email_verified_at is None
+        if opened:
             _open_pending_account(
                 deps, user=user, external_identity=external_identity, email_proven=email_proven
             )
-        return ("login", user)
+        return ("login", user, opened, False)
 
     email = external_identity_verified_email(deps, external_identity)
     if email is None:
@@ -227,6 +238,7 @@ def resolve_user_from_external_identity(
 
     user = deps.AuthUser.query.filter_by(email=email).first()
     action = "login"
+    opened = user is None or user.email_verified_at is None
     if user is None:
         user = deps.AuthUser(
             email=email,
@@ -241,20 +253,22 @@ def resolve_user_from_external_identity(
             deps, user=user, external_identity=external_identity, email_proven=email_proven
         )
 
-    existing_for_user = deps.AuthExternalSubject.query.filter_by(
-        user_id=user.id,
-        issuer=external_identity.issuer,
-        subject=external_identity.subject,
-    ).first()
-    if existing_for_user is None:
-        deps.db.session.add(
-            deps.AuthExternalSubject(
-                user_id=user.id,
-                issuer=external_identity.issuer,
-                subject=external_identity.subject,
-            )
+    # No account has a link to this identity: the query at the top found none.
+    added_method = (
+        not opened
+        and deps.AuthExternalSubject.query.filter_by(
+            user_id=user.id, issuer=external_identity.issuer
+        ).first()
+        is not None
+    )
+    deps.db.session.add(
+        deps.AuthExternalSubject(
+            user_id=user.id,
+            issuer=external_identity.issuer,
+            subject=external_identity.subject,
         )
-    return (action, user)
+    )
+    return (action, user, opened, added_method)
 
 
 __all__ = [

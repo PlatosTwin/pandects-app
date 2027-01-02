@@ -1,14 +1,22 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
+from marshmallow import ValidationError
 from sqlalchemy import and_, asc, desc, false
+from sqlalchemy.exc import DatabaseError
 from sqlalchemy.sql.elements import ColumnElement
 
+from backend.core.fulltext_slots import sort_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.services.agreements.listing import served_agreements_query
-from backend.services.filtering import agreement_is_public_eligible_expr, apply_agreement_filters
+from backend.services.filtering import (
+    agreement_is_public_eligible_expr,
+    apply_agreement_filters,
+    has_agreement_filters,
+)
 from backend.models.main_db import (
     clause_section_join_condition,
     expand_tax_clause_taxonomy_standard_ids_cached,
@@ -23,6 +31,13 @@ from backend.core.deps import (
 )
 from backend.services.search_counts import build_search_count_cache_key
 from backend.services.taxonomy_service import names_tax_representation
+from backend.services.text_search_plans import (
+    PAGE_TOO_SLOW_MESSAGE,
+    budgeted_exact_count,
+    budgeted_page_total,
+    is_statement_timeout_error,
+)
+from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS
 from backend.schemas.tax_clauses import TaxClausesArgsPayload
 from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict
 
@@ -46,6 +61,8 @@ class TaxClausesServiceDeps:
 class _Query(Protocol):
     def filter(self, *args: object) -> "_Query": ...
     def order_by(self, *args: object) -> "_Query": ...
+    def distinct(self) -> "_Query": ...
+    def execution_options(self, **options: object) -> "_Query": ...
     def offset(self, n: int) -> "_Query": ...
     def limit(self, n: int) -> "_Query": ...
     def all(self) -> list[object]: ...
@@ -157,7 +174,16 @@ def run_tax_clauses(
         )
 
     offset = (page - 1) * page_size
-    page_rows = q.offset(offset).limit(page_size + 1).all()
+    page_query = q.execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
+    try:
+        # No index can serve the other orders.
+        with nullcontext() if sort_by == "year" else sort_slot(db.engine):
+            page_rows = page_query.offset(offset).limit(page_size + 1).all()
+    except DatabaseError as exc:
+        if not is_statement_timeout_error(exc):
+            raise
+        db.session.rollback()
+        raise ValidationError({"page": [PAGE_TOO_SLOW_MESSAGE]}) from exc
     has_next = len(page_rows) > page_size
     item_rows = page_rows[:page_size]
 
@@ -167,14 +193,41 @@ def run_tax_clauses(
         if isinstance(value, str):
             clause_uuids.append(value)
 
-    count_cache_key = (
-        None
-        if count_mode == "exact"
-        else build_search_count_cache_key("tax_clauses", parsed_args)
+    count_cache_key = build_search_count_cache_key("tax_clauses", parsed_args)
+    total_count, total_count_is_approximate, count_method = budgeted_page_total(
+        db,
+        cached_exact_query_count=deps._cached_exact_query_count,
+        # DISTINCT changes no row here. It keeps MariaDB from merging the query into
+        # COUNT(*), where it would test the taxonomy EXISTS on every tax clause.
+        query=q.distinct() if tax_standard_ids else q,
+        cache_key=count_cache_key,
+        fresh=count_mode == "exact",
+        page=page,
+        page_size=page_size,
+        item_count=len(item_rows),
+        has_next=has_next,
     )
-    total_count = deps._cached_exact_query_count(q, cache_key=count_cache_key)
-    total_count_is_approximate = False
-    count_method = "query_count"
+    unfiltered = not (
+        tax_standard_ids
+        or (section_uuid and section_uuid.strip())
+        or (clause_uuid and clause_uuid.strip())
+        or has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
+    )
+    if count_method == "filtered_lower_bound" and has_next and unfiltered:
+        # Without the joins, one index answers in milliseconds. The rows can include
+        # clauses of agreements that are not served, so the number is an estimate.
+        clause_rows = db.session.query(clauses.clause_uuid).filter(clauses.module == "tax")
+        if not include_rep_warranty:
+            clause_rows = clause_rows.filter(clauses.context_type != "rep_warranty")
+        estimate = budgeted_exact_count(
+            db,
+            cached_exact_query_count=deps._cached_exact_query_count,
+            query=clause_rows,
+            cache_key=f"{count_cache_key}:clause-rows",
+        )
+        # A true total cannot be smaller than the matches this page shows.
+        if estimate is not None and estimate >= total_count:
+            total_count, count_method = estimate, "table_estimate"
 
     details_by_uuid: dict[str, dict[str, object]] = {}
     assignments_by_uuid: dict[str, list[str]] = {}
@@ -276,7 +329,10 @@ def run_tax_clauses(
         "count_metadata": {
             "mode": "estimated" if total_count_is_approximate else "exact",
             "method": count_method,
-            "planning_reliability": "low" if total_count_is_approximate else "high",
+            "planning_reliability": (
+                "high" if not total_count_is_approximate
+                else "medium" if count_method == "table_estimate" else "low"
+            ),
             "exact_count_requested": count_mode == "exact",
         },
         **meta,
@@ -359,18 +415,19 @@ def _tax_clause_id_query(
     agreement_uuid: str | None = None,
     section_uuid: str | None = None,
 ) -> Any:
-    """Ordered, distinct tax-module clause ids matching the filters.
+    """Distinct tax-module clause ids matching the filters, in document order.
 
     Kept separate from the row fetch so callers can count and paginate on whole
     clauses. Paginating the joined row set instead would slice mid-clause and
     silently drop taxonomy assignments from the boundary clause.
     """
-    clauses = deps.Clauses
+    clauses, sections = deps.Clauses, deps.Sections
     query = _record_clauses(
         deps, agreement_uuid=agreement_uuid, section_uuid=section_uuid
     ).filter(clauses.module == "tax")
     return query.order_by(
-        asc(clauses.agreement_uuid),
+        asc(sections.article_order),
+        asc(sections.section_order),
         asc(clauses.section_uuid),
         asc(clauses.clause_order),
     )

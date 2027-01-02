@@ -7,6 +7,7 @@ import {
   GITHUB_URL,
 } from "@/components/navigation-links";
 import { PageHeader } from "@/components/PageHeader";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { PageShell } from "@/components/PageShell";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SplitIntro } from "@/components/SplitIntro";
@@ -54,11 +55,11 @@ const corpusMetrics = [
 ] as const;
 
 export default function About() {
-  const { summary: live, isLoading: pending, error: summaryError } = useAgreementSummary();
-  const summary = live ?? (pending ? published?.summary : null);
+  const { summary: live, isLoading: pending, error } = useAgreementSummary();
+  const summary = live ?? published?.summary;
   const summaryLoading = pending && !summary;
   const latestFilingDate =
-    !summaryLoading && !summaryError && summary?.latest_filing_date
+    summary?.latest_filing_date
       ? formatDateValue(summary.latest_filing_date)
       : null;
   const coverageValue = latestFilingDate
@@ -100,7 +101,7 @@ export default function About() {
             aria-live="polite"
           >
             {corpusMetrics.map(({ key, label, detail }) => {
-              const count = summaryError ? null : summary?.[key];
+              const count = summary?.[key];
               return (
                 <div
                   key={key}
@@ -134,6 +135,8 @@ export default function About() {
               );
             })}
           </dl>
+          {error && summary && !live && <div className="pb-3"><PublishedFiguresNote /></div>}
+          <SlowFiguresNote parts={[!error && summary && !live && "figures"]} />
           <Link
             to="/agreement-index"
             className="group flex items-center justify-between gap-3 border-t border-border py-3 text-primary focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"

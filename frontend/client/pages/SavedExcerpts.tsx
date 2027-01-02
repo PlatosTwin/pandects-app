@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 
 import { ErrorState } from "@/components/StateMessage";
 import { ExcerptActions } from "@/components/favorites/ExcerptActions";
-import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
+import { batchStaleTime, fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { contextString, favoriteHref } from "@/components/favorites/helpers";
 import { useSavedReturn } from "@/components/favorites/use-saved-return";
 import { useFavorites } from "@/contexts/FavoritesContext";
@@ -73,14 +73,14 @@ function useExcerptIndex(favorites: Favorite[]) {
     queryFn: () => fetchAgreementMetadataBatch(agreementIds),
     enabled: !IS_SERVER_RENDER && agreementIds.length > 0,
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60 * 1000,
+    staleTime: batchStaleTime(agreementIds),
   });
   const sections = useQuery({
     queryKey: keys.favorites.sectionDetails(sectionIds),
     queryFn: () => fetchSectionDetailsBatch(sectionIds),
     enabled: !IS_SERVER_RENDER && sectionIds.length > 0,
     placeholderData: keepPreviousData,
-    staleTime: 5 * 60 * 1000,
+    staleTime: batchStaleTime(sectionIds),
   });
   const loading = sectionIds.length > 0 && (sections.isPending || sections.isPlaceholderData);
   const index = useMemo(() => indexExcerpts(favorites, agreements.data ?? {}, sections.data ?? {}, loading),
@@ -201,9 +201,9 @@ function Parties({ row }: { row: ExcerptRow }) {
 }
 
 function Excerpt({ row, groupBy, group, userId }: { row: ExcerptRow; groupBy: GroupBy; group: string; userId: string }) {
-  const { fav, title, source, quote, date } = row;
+  const { fav, title, source, quote, date, unavailable } = row;
   const heading = splitSearchHeading(title);
-  const href = favoriteHref(fav, "/account/excerpts");
+  const href = unavailable ? null : favoriteHref(fav, "/account/excerpts");
   const state = { readerExcerpt: fav.id };
   return (
     <li className="min-w-0" data-saved-row={`${fav.id}:${group}`}>
@@ -241,10 +241,12 @@ function Excerpt({ row, groupBy, group, userId }: { row: ExcerptRow; groupBy: Gr
           userId={userId}
           source={source}
           quote={quote}
-          openAction={href && (
+          openAction={href ? (
             <Button asChild variant="link" size="sm" className="gap-1 px-2 max-sm:h-10">
               <Link to={href} state={state}>Open passage <ArrowRight aria-hidden="true" /></Link>
             </Button>
+          ) : unavailable && (
+            <span className="px-2 text-sm text-muted-foreground">This agreement is no longer available.</span>
           )}
         />
       </div>

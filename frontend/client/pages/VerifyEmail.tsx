@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { StepTitle } from "@/components/auth/StepTitle";
 import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { NewPasswordForm } from "@/components/auth/NewPasswordForm";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -14,9 +15,15 @@ import {
   finalizeZitadelWebsiteAuth,
   resendEmailVerification,
 } from "@/lib/auth-api";
-import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
+import {
+  buildLoginPathWithNext,
+  navigateToNextPath,
+  nextPathRequiresDocumentNavigation,
+  safeNextPath,
+} from "@/lib/auth-next";
+import { useEmailedLink } from "@/hooks/use-emailed-link";
 import { useFinishSession } from "@/components/auth/SessionRecovery";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
 
 const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
 
@@ -27,15 +34,15 @@ type VerifyState =
   | { kind: "new-email" }
   | { kind: "email-sent"; email: string }
   | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[]; nextPath: string }
-  | { kind: "done" };
+  | { kind: "done"; formClosed?: boolean };
 
 /** The form that held focus is gone. */
 const focusOnMount = (node: HTMLElement | null) => node?.focus();
 
-function BackToSignIn() {
+function BackToSignIn({ nextPath }: { nextPath: string }) {
   return (
     <div className="text-sm text-muted-foreground">
-      <Link to="/login" className={linkClassName}>
+      <Link to={buildLoginPathWithNext(nextPath)} className={linkClassName}>
         Back to sign in
       </Link>
     </div>
@@ -47,13 +54,11 @@ export default function VerifyEmail() {
   const { finishSession, recovery } = useFinishSession();
   const navigate = useNavigate();
   const location = useLocation();
-  const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const nextPath = useMemo(
-    () => safeNextPath(params.get("next")),
-    [params],
+    () => safeNextPath(new URLSearchParams(location.search).get("next")),
+    [location.search],
   );
-  const userId = params.get("user_id") ?? params.get("userID") ?? "";
-  const code = params.get("code") ?? "";
+  const { userId, code, forgetLink } = useEmailedLink();
   // An existing cookie can belong to a different account. A complete
   // verification link must finish its own exchange before we redirect.
   const linkComplete = Boolean(userId && code);
@@ -61,7 +66,7 @@ export default function VerifyEmail() {
 
   const [state, setState] = useState<VerifyState>({ kind: linkComplete ? "loading" : "done" });
   const [error, setError] = useState<string | null>(
-    linkComplete ? null : "The verification link is missing required information.",
+    linkComplete ? null : "This link is incomplete, or it was already used. Get a new email, or sign in.",
   );
   const [submitting, setSubmitting] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState(false);
@@ -83,6 +88,7 @@ export default function VerifyEmail() {
         setState({ kind: "password" });
         return;
       }
+      forgetLink();
       if (result.status === "legal_required") {
         setState({
           kind: "legal",
@@ -96,8 +102,12 @@ export default function VerifyEmail() {
       await finishSession(result);
     } catch (err) {
       setError(errorMessage(err, String(err)));
-      // A failed password step keeps its form: the same code can be sent again.
-      if (password === undefined) setState({ kind: "done" });
+      // A failed password step keeps its form: the same code can be sent again,
+      // unless the link itself does not work.
+      const linkInvalid = isApiError(err) && err.code === "verification_link_invalid";
+      if (password === undefined || linkInvalid) {
+        setState({ kind: "done", formClosed: password !== undefined });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -156,6 +166,7 @@ export default function VerifyEmail() {
       <button
         type="button"
         className={linkClassName}
+        autoFocus={state.kind === "done" && state.formClosed}
         disabled={submitting}
         onClick={() => {
           setError(null);
@@ -179,19 +190,15 @@ export default function VerifyEmail() {
     state.kind === "legal" ? legalUpdateTitle(state.documentsChanged, state.pendingDocuments) : null;
   return (
     <PageShell
-      title={updateTitle ?? "Verify your email"}
+      title={updateTitle ? <StepTitle>{updateTitle}</StepTitle> : "Verify your email"}
       description={updateTitle ? undefined : "Completing your Pandects email verification."}
       layout="form"
     >
       <div className="grid gap-6">
-        {error && (
+        {error && state.kind !== "legal" && (
           <Alert variant="destructive">
             <AlertTitle as="h2">
-              {state.kind === "legal"
-                ? "Could not finish sign-in"
-                : state.kind === "new-email"
-                  ? "Could not send the email"
-                  : "Could not verify email"}
+              {state.kind === "new-email" ? "Could not send the email" : "Could not verify email"}
             </AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
@@ -202,13 +209,14 @@ export default function VerifyEmail() {
             documentsChanged={state.documentsChanged}
             pendingDocuments={state.pendingDocuments}
             checked={legalAccepted}
-            disabled={submitting}
+            submitting={submitting}
+            error={error}
+            errorAction={<BackToSignIn nextPath={state.nextPath} />}
             onCheckedChange={(checked) => {
               setLegalAccepted(checked);
               setLegalCheckedAtMs(checked ? Date.now() : null);
             }}
             onSubmit={() => void submitLegal()}
-            submitLabel={submitting ? "Finishing sign-in…" : "Continue"}
           />
         ) : state.kind === "password" ? (
           <div className="grid gap-6 border-t border-border pt-6">
@@ -226,7 +234,7 @@ export default function VerifyEmail() {
             />
             <div className="grid gap-3 text-sm text-muted-foreground">
               {newEmail}
-              <BackToSignIn />
+              <BackToSignIn nextPath={nextPath} />
             </div>
           </div>
         ) : state.kind === "new-email" ? (
@@ -254,7 +262,7 @@ export default function VerifyEmail() {
                 </Button>
               </div>
             </form>
-            <BackToSignIn />
+            <BackToSignIn nextPath={nextPath} />
           </div>
         ) : state.kind === "email-sent" ? (
           <div className="grid gap-6 border-t border-border pt-6">
@@ -265,7 +273,7 @@ export default function VerifyEmail() {
                 sent a new link. Earlier links may no longer work.
               </AlertDescription>
             </Alert>
-            <BackToSignIn />
+            <BackToSignIn nextPath={nextPath} />
           </div>
         ) : (
           <div className="border-t border-border pt-6">
@@ -279,7 +287,7 @@ export default function VerifyEmail() {
                 </Alert>
               )}
               {error && newEmail}
-              <BackToSignIn />
+              <BackToSignIn nextPath={nextPath} />
             </div>
           </div>
         )}

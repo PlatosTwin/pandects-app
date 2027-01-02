@@ -32,7 +32,7 @@ Error responses from the public data endpoints include an `error` code and a `me
 | `405` | `method_not_allowed` | The path exists but not for this HTTP method. |
 | `409` | `conflict` | The request conflicts with existing state (for example a duplicate name). |
 | `422` | `validation_error` | At least one query or path parameter failed validation. `message` names the field. |
-| `429` | `rate_limited` | Too many requests. Wait for the `Retry-After` header (seconds) before retrying. |
+| `429` | `rate_limited` | Too many requests. Wait for the `Retry-After` header (seconds) before retrying. See [Request limits](./getting-started.md#request-limits). |
 | `500` | `internal_error` | Unexpected server error. |
 | `503` | `service_unavailable` | A backing service (usually the database) is temporarily unavailable. |
 

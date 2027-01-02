@@ -22,7 +22,7 @@ kill_signal = 'SIGTERM'
 kill_timeout = '30s'
 
 [build]
-  image = 'mariadb:11.8.2'
+  image = 'mariadb:11.8.10'
 
 [env]
   MARIADB_DATABASE = 'pdx'
@@ -64,6 +64,9 @@ kill_timeout = '30s'
   # "subsidiaries" and "parent" run into the 20 s limit instead. 32M refuses
   # those at once, and also refuses rare multi-word phrases that hold one of
   # them, such as "subsidiaries guarantee", which 64M serves in 2 to 17 s.
+  # MariaDB 11.8.10 was compared with 11.8.2 on 2027-01-02, with these flags, one
+  # CPU, this memory and 600,000 made-up sections: both peaked at about 700M in
+  # the same searches, with the same rows and the same error codes (128, 1969).
   # backend/tests/test_db_memory_budget.py checks this sum against this file.
   app = '--datadir /data/mysql --key-buffer-size=8M --innodb-ft-result-cache-limit=64M --innodb-ft-total-cache-size=64M --innodb-buffer-pool-size=448M --max-connections=60 --table-open-cache=400'
 

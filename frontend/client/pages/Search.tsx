@@ -19,7 +19,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useDraftOwner } from "@/hooks/use-draft-owner";
 import { useFilterOptions, useFilterOptionSearch } from "@/hooks/use-filter-options";
-import { describeSearchError } from "@/hooks/use-search";
+import { describeSearchError, isSearchTimeout } from "@/hooks/use-search";
 import { trackEvent } from "@/lib/analytics";
 import { isApiError } from "@/lib/api/client";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
@@ -35,6 +35,7 @@ import {
   KEYWORD_SEARCH_SUPPORT,
   MAX_KEYWORD_SEARCH_PAGE,
 } from "@/lib/search-configs";
+import { restoreFocus } from "@/lib/restore-focus";
 import { readLocalStorage, writeLocalStorage } from "@/lib/storage";
 import { buildCompareHref, stashCompareClauses, unconfirmedOwner } from "@/lib/tax-compare-handoff";
 import type { SearchMode } from "@shared/search";
@@ -61,6 +62,7 @@ import {
 import { SearchActiveFilters, useActiveChips } from "./search/SearchActiveFilters";
 import { buildStarterQueries, SearchEmptyState } from "./search/SearchEmptyState";
 import { SearchQueryBar } from "./search/SearchQueryBar";
+import { ShareSearch } from "./search/ShareSearch";
 import { SearchResultsPanel } from "./search/SearchResultsPanel";
 import {
   countRailFilters,
@@ -359,12 +361,17 @@ export default function Search() {
     ) : null,
   };
 
+  // Each button removes itself and shows the other one.
+  const toggleRail = (collapse: boolean) => {
+    setCollapsed(collapse);
+    restoreFocus(() => workspace.current?.querySelector<HTMLElement>(`[aria-label="${collapse ? "Expand" : "Collapse"} filters"]`));
+  };
   const mobileFiltersButtonRef = useRef<HTMLButtonElement>(null);
   const mobileFilters = (
     <>
     {collapsed && (
       <Button type="button" variant="ghost" size="sm" className="hidden gap-2 lg:inline-flex"
-        onClick={() => setCollapsed(false)} aria-label="Expand filters">
+        onClick={() => toggleRail(false)} aria-label="Expand filters">
         <PanelLeftOpen aria-hidden="true" /> Filters{railCount ? ` (${railCount})` : ""}
       </Button>
     )}
@@ -468,7 +475,7 @@ export default function Search() {
       <div className="flex min-h-[calc(100vh-4rem)]">
         {collapsed ? null : hydrated ? (
           <Suspense fallback={<SearchSidebarFallback />}>
-            <SearchSidebar key={draftOwner} {...sidebarProps} onCollapse={() => setCollapsed(true)} />
+            <SearchSidebar key={draftOwner} {...sidebarProps} onCollapse={() => toggleRail(true)} />
           </Suspense>
         ) : (
           <SearchSidebarFallback />
@@ -486,7 +493,7 @@ export default function Search() {
           error={error}
           errorTitle={isClientError ? "This search couldn't run" : undefined}
           errorBody={error ? (keywordProblem ?? describeSearchError(error)) : undefined}
-          onRetry={isClientError ? undefined : () => runSearch(mode, filters)}
+          onRetry={isClientError && !isSearchTimeout(error) ? undefined : () => runSearch(mode, filters)}
           onFirstPage={(active.committed?.filters.page ?? 1) > 1 ? () => goToPage(1) : undefined}
           signInHref={signInHref}
           totalCount={active.totalCount}
@@ -497,15 +504,25 @@ export default function Search() {
           totalPages={active.totalPages}
           mobileFilters={mobileFilters}
           sortControls={
-            <ResultsToolbar
-              mode={mode}
-              sortBy={currentSort}
-              sortDirection={sortDirection}
-              onSortResults={sortResults}
-              onToggleSortDirection={toggleSortDirection}
-              density={density}
-              onDensityChange={onDensityChange}
-            />
+            <>
+              <ResultsToolbar
+                mode={mode}
+                sortBy={currentSort}
+                sortDirection={sortDirection}
+                onSortResults={sortResults}
+                onToggleSortDirection={toggleSortDirection}
+                density={density}
+                onDensityChange={onDensityChange}
+              />
+              {active.committed && (
+                <ShareSearch
+                  mode={mode}
+                  key={active.committed.nonce}
+                  disabled={resultsStale || active.isSearching || active.isPaused || !!error}
+                  committed={active.committed}
+                />
+              )}
+            </>
           }
           chips={!mobile && <SearchActiveFilters chips={chips} onRemove={patchFilters} onClearAll={clearAll} />}
           selectPage={pageSelection}

@@ -38,20 +38,12 @@ export type McpTokenResult = Pick<
   access_token: string;
 };
 
-export async function fetchMe() {
-  return apiGet<Schemas["AuthMeResponse"]>("v1/auth/me");
-}
-
 /** The legal documents whose current version the signed-in user has not accepted. */
 export async function fetchPendingLegalDocuments() {
   return apiGet<Schemas["AuthPendingLegalDocumentsResponse"]>("v1/auth/legal/pending", undefined, {
     // The terms can be accepted without this list, so a stuck request must not hold them back.
     signal: AbortSignal.timeout(6_000),
   });
-}
-
-export async function logoutSession() {
-  return apiPost<AuthStatusResponse>("v1/auth/logout");
 }
 
 export async function listApiKeys() {
@@ -89,6 +81,10 @@ export async function fetchOAuthConsentClient(
 
 export async function grantOAuthConsent(payload: Schemas["AuthOAuthConsentBody"]) {
   return apiPost<Schemas["AuthOAuthConsentResponse"]>("v1/auth/oauth/consent", payload);
+}
+
+export async function signOutEverywhere() {
+  return apiPost<AuthStatusResponse>("v1/auth/logout/everywhere");
 }
 
 export async function deleteAccount(payload: Schemas["AuthDeleteAccount"]) {
@@ -135,7 +131,7 @@ type ZitadelCompleteBody = Schemas["AuthZitadelCompleteBody"];
 export type ZitadelCompletePayload =
   | Required<Pick<ZitadelCompleteBody, "code" | "state">>
   | (Required<Pick<ZitadelCompleteBody, "intent_id" | "intent_token">> &
-      Pick<ZitadelCompleteBody, "user_id">);
+      Pick<ZitadelCompleteBody, "state" | "user_id">);
 
 export async function completeZitadelWebsiteAuth(payload: ZitadelCompletePayload) {
   return apiPost<WebsiteAuthResult | McpTokenResult>("v1/auth/zitadel/complete", payload);

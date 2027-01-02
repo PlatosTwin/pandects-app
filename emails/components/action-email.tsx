@@ -41,11 +41,20 @@ export const ActionEmail = ({
       </Link>
     </Section>
 
+    <ActionFooter year={year} />
+  </EmailLayout>
+);
+
+export const ActionFooter = ({ year }: { year: string }) => (
+  <ContactFooter year={year} note="If you didn't request this email, you can safely ignore it. " />
+);
+
+export const ContactFooter = ({ year, note: lead = '' }: { year: string; note?: string }) => (
+  <>
     <Hr style={divider} />
 
     <Text style={note}>
-      If you didn&apos;t request this email, you can safely ignore it.
-      Questions? Email{' '}
+      {lead}Questions? Email{' '}
       <Link href={`mailto:${CONTACT_EMAIL}`} style={emailLink}>
         {CONTACT_EMAIL}
       </Link>
@@ -53,10 +62,10 @@ export const ActionEmail = ({
     </Text>
 
     <Text style={footer}>© {year} Pandects</Text>
-  </EmailLayout>
+  </>
 );
 
-const titleStyle = {
+export const titleStyle = {
   color: '#0f172a',
   fontSize: '22px',
   fontWeight: 600,
@@ -64,19 +73,19 @@ const titleStyle = {
   margin: '0 0 10px',
 };
 
-const copy = {
+export const copy = {
   color: '#344964',
   fontSize: '14px',
   lineHeight: '22px',
   margin: '0',
 };
 
-const buttonSection = {
+export const buttonSection = {
   margin: '24px 0',
   textAlign: 'center' as const,
 };
 
-const button = {
+export const button = {
   backgroundColor: '#2563eb',
   color: '#ffffff',
   display: 'inline-block',

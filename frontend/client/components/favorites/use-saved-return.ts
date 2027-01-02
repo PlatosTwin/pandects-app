@@ -26,7 +26,13 @@ export function useSavedReturn<View>(visit: Visit<View>, ready: boolean) {
   const navigation = useNavigationType();
   const container = useRef<HTMLDivElement>(null);
   const [point] = useState(() => visit.get(navigation === "POP" ? location.key : location.state?.fromReader));
-  useLayoutEffect(() => { visit.clear(); }, [visit]);
+  useLayoutEffect(() => {
+    // Forward can open the agreement again, so its Back link keeps its place. The
+    // list entry does not: the person can change the filters before leaving it.
+    for (const key of visit.keys()) {
+      if (!point || !key.startsWith("/agreements/")) visit.delete(key);
+    }
+  }, [visit, point]);
 
   function remember(event: MouseEvent<HTMLDivElement>, view: View) {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;

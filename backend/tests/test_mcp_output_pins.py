@@ -41,6 +41,7 @@ MCP_CASES: tuple[tuple[str, str, dict[str, object]], ...] = (
     ("batch", "get_agreements_batch", {"agreement_uuids": ["a5", "a1", "missing"]}),
     ("search_sections_metadata", "search_sections", {"standard_id": ["2.1"], "metadata": ["target_industry", "acquirer_industry"]}),
     ("trends", "get_agreement_trends", {}),
+    ("trends_industries", "get_agreement_trends", {"sections": ["target_industries"]}),
 )
 
 # (pin name, REST path)
@@ -73,6 +74,12 @@ class McpOutputPinTests(mcp_fixture.McpFixtureCase):
                         "'a5', '2022-09-09', 'Farm Target', 'Grain Buyer', 0, 'http://example.com/a5', "
                         "'stock', 'private', 'public', '111', '1112', 'pending', 'hostile', 'tender', 'financial', 1, 0"
                         ")"
+                    )
+                )
+                conn.execute(
+                    text(
+                        "INSERT INTO agreement_filter_option_summary (field_name, option_value, agreement_count) "
+                        "VALUES ('targets', 'Farm Target', 1), ('acquirers', 'Grain Buyer', 1)"
                     )
                 )
                 conn.execute(
@@ -134,7 +141,11 @@ class McpOutputPinTests(mcp_fixture.McpFixtureCase):
         """Guards against pins that pass because the fixture returned nothing."""
         expected = cast(dict[str, dict[str, object]], json.loads(PINS_PATH.read_text()))
         industries = expected["filter_options_industries"]
-        self.assertEqual(industries["industry_labels"], {"111": "Crop Production", "1112": "Agriculture, Forestry, Fishing and Hunting"})
+        self.assertEqual(industries["industry_labels"], {
+            "11": "Agriculture, Forestry, Fishing and Hunting",
+            "111": "Crop Production",
+            "1112": "Agriculture, Forestry, Fishing and Hunting",
+        })
         a5 = expected["get_agreement_a5"]
         self.assertEqual(a5["acquirer_industry_label"], "Agriculture, Forestry, Fishing and Hunting")
         self.assertEqual(len(cast(list[object], expected["list_default"]["results"])), 3)

@@ -71,6 +71,46 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         )
         return test_app.test_client()
 
+    def test_an_account_can_save_only_so_much(self):
+        client = self._client_with_bearer()
+
+        def star(index: int, **extra: object):
+            return client.post(
+                "/v1/me/favorites", json={"item_type": "section", "item_uuid": f"s-{index}", **extra}
+            )
+
+        with patch.object(favorites_service, "MAX_FAVORITES", 2):
+            self.assertEqual([star(index).status_code for index in range(3)], [201, 201, 409])
+            # An item that is already saved can still change.
+            self.assertEqual(star(1, note="new note").status_code, 200)
+        self.assertEqual(star(3).status_code, 201)
+        with patch.object(favorites_service, "MAX_TAGS", 1):
+            codes = [client.post("/v1/me/tags", json={"name": name}).status_code for name in ("a", "b", "a")]
+        self.assertEqual(codes, [201, 409, 200])
+        with patch.object(favorites_service, "MAX_PROJECTS", 2):  # One is the default project.
+            codes = [client.post("/v1/me/favorite-projects", json={"name": name}).status_code for name in ("a", "b")]
+        self.assertEqual(codes, [201, 409])
+
+    def test_notes_and_excerpts_have_size_limits(self):
+        client = self._client_with_bearer()
+        body: dict[str, object] = {"item_type": "section", "item_uuid": "s-1"}
+        res = client.post("/v1/me/favorites", json={**body, "note": "x" * 10_001})
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.get_json()["message"], "Note must be at most 10,000 characters.")
+        res = client.post("/v1/me/favorites", json={**body, "context": {"a": "x" * 50_001}})
+        self.assertEqual(res.status_code, 400)
+
+        with patch.object(favorites_service, "MAX_SAVED_CHARACTERS", 100):
+            res = client.post("/v1/me/favorites", json={**body, "note": "x" * 90})
+            self.assertEqual(res.status_code, 201)
+            path = f"/v1/me/favorites/{res.get_json()['favorite']['id']}"
+            self.assertEqual(client.patch(path, json={"note": "x" * 120}).status_code, 409)
+            again = client.post("/v1/me/favorites", json={"item_type": "section", "item_uuid": "s-2", "note": "x" * 20})
+            self.assertEqual(again.status_code, 409)
+            saved = client.get("/v1/me/favorites").get_json()["favorites"]
+            self.assertEqual([fav["note"] for fav in saved], ["x" * 90])
+            self.assertEqual(client.patch(path, json={"note": "short"}).status_code, 200)
+
     def test_unauthenticated_listing_returns_401(self):
         client = self.app.test_client()
         res = client.get("/v1/me/favorites")
@@ -251,6 +291,28 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
         with self.app.app_context():
             self.assertEqual(FavoriteProject.query.count(), 1)
             self.assertEqual(FavoriteProjectAssignment.query.count(), 1)
+
+    def test_two_tabs_can_use_one_new_name_at_the_same_time(self):
+        headers = {"Authorization": f"Bearer {self._create_user_and_bearer()}"}
+        # A person's first project request also creates the default project.
+        _ = self.app.test_client().get("/v1/me/favorite-projects", headers=headers)
+        answers: list[dict[str, Any]] = []
+
+        def create(path: str) -> Callable[[], int]:
+            def send() -> int:
+                res = self.app.test_client().post(path, headers=headers, json={"name": "Escrow"})
+                answers.append(cast(dict[str, Any], res.get_json()))
+                return res.status_code
+
+            return send
+
+        self.assertEqual(self._race_inserts(("favorite_tags",), create("/v1/me/tags")), [200, 201])
+        self.assertEqual(answers[0]["tag"], answers[1]["tag"])
+        self.assertEqual(sorted(answer["created"] for answer in answers), [False, True])
+        # A project name that is taken gets the same answer as without a race.
+        self.assertEqual(
+            self._race_inserts(("favorite_projects",), create("/v1/me/favorite-projects")), [201, 409]
+        )
 
     def test_resaving_from_another_tab_keeps_the_favorites_projects(self):
         client = self._client_with_bearer()
@@ -858,6 +920,26 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             assert_error(self, res, 404, "not_found")
             self.assertEqual(client.get("/v1/me/favorites").get_json(), before)
 
+    def test_a_name_over_its_limit_names_the_field_and_the_limit(self):
+        client = self._client_with_bearer()
+        project = client.get("/v1/me/favorite-projects").get_json()["projects"][0]
+        tag = client.post("/v1/me/tags", json={"name": "x" * 64}).get_json()["tag"]
+        self.assertEqual(client.post("/v1/me/favorite-projects", json={"name": "x" * 120}).status_code, 201)
+        for method, path, limit in (
+            ("POST", "favorite-projects", 120),
+            ("PATCH", f"favorite-projects/{project['id']}", 120),
+            ("POST", "tags", 64),
+            ("PATCH", f"tags/{tag['id']}", 64),
+        ):
+            with self.subTest(method=method, path=path):
+                res = client.open(f"/v1/me/{path}", method=method, json={"name": "x" * (limit + 1)})
+                body = assert_error(self, res, 400, "validation_error")
+                self.assertEqual(body["message"], f"Name must be at most {limit} characters.")
+        # Other faults keep the general answer.
+        res = client.post("/v1/me/favorite-projects", json={"name": ""})
+        body = assert_error(self, res, 400, "validation_error")
+        self.assertEqual(body["message"], "Invalid request body.")
+
     def test_project_crud_filter_and_bulk_move(self):
         client = self._client_with_bearer()
 
@@ -940,6 +1022,16 @@ class FavoritesRoutesTests(_BearerClientMixin, AuthDbTestCase):
             f"/v1/me/favorites?project_id={scratchpad['id']}"
         ).get_json()["favorites"]
         self.assertEqual({fav["id"] for fav in favs}, set(fav_ids))
+
+    def test_deleting_a_project_tells_a_missing_destination_from_a_wrong_one(self):
+        client = self._client_with_bearer()
+        created = client.post("/v1/me/favorite-projects", json={"name": "Diligence"})
+        path = f"/v1/me/favorite-projects/{created.get_json()['project']['id']}"
+        gone = "11111111-1111-1111-1111-111111111111"
+        # The site reads its lists again after a 404, and then offers another destination.
+        self.assertEqual(client.delete(f"{path}?reassign_project_id={gone}").status_code, 404)
+        self.assertEqual(client.delete(f"{path}?reassign_project_id={path[-36:]}").status_code, 400)
+        self.assertEqual(client.delete(path).status_code, 200)
 
     def test_project_user_isolation(self):
         client_a = self._client_with_bearer()

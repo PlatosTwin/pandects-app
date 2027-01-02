@@ -5,6 +5,7 @@ from typing import TypedDict, cast
 from marshmallow import Schema, fields, validate
 
 from backend.core.pagination import MAX_PAGING_VALUE
+from backend.schemas.examples import EXAMPLE_SECTION_UUID
 from backend.schemas.labels import (
     IndustryLabelsSchema,
     StandardIdLabelsSchema,
@@ -15,12 +16,17 @@ from backend.schemas.sections import (
     AccessInfoSchema,
     DumpVersionInfoSchema,
     SectionsArgsSchema,
+    company_list_field,
     counsel_list_field,
+    deal_detail_list_field,
     filing_date_field,
+    id_filter_field,
+    industry_list_field,
     pe_filter_list_field,
     price_bucket_list_field,
     taxonomy_id_field,
-    validate_filter_id,
+    year_bound_field,
+    year_list_field,
 )
 
 
@@ -33,7 +39,7 @@ class AgreementArgsSchema(Schema):
                 "Optional section UUID used when redacting anonymous responses to keep a "
                 "focused neighborhood visible."
             ),
-            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
+            "example": EXAMPLE_SECTION_UUID,
         },
     )
     neighbor_sections = fields.Int(
@@ -43,6 +49,8 @@ class AgreementArgsSchema(Schema):
                 "Number of neighboring sections to include around `focus_section_uuid` when "
                 "response XML is redacted."
             ),
+            "minimum": 0,
+            "maximum": 5,
             "example": 1,
         },
     )
@@ -111,46 +119,38 @@ class AgreementsBulkArgsSchema(Schema):
     )
     include_xml = fields.Bool(
         load_default=False,
-        metadata={"description": "When true, include full agreement XML for each result."},
+        metadata={
+            "description": "When true, include full agreement XML for each result, with at most 10 results per page."
+        },
     )
-    year = fields.List(fields.Int(), load_default=[])
-    year_min = fields.Int(
-        load_default=None,
-        allow_none=True,
-        validate=validate.Range(min=1900, max=2100),
-        metadata={"description": "Earliest filing year to include (inclusive)."},
-    )
-    year_max = fields.Int(
-        load_default=None,
-        allow_none=True,
-        validate=validate.Range(min=1900, max=2100),
-        metadata={"description": "Latest filing year to include (inclusive)."},
-    )
+    year = year_list_field()
+    year_min = year_bound_field("Earliest")
+    year_max = year_bound_field("Latest")
     filed_after = filing_date_field(inclusive=True)
     filed_before = filing_date_field(inclusive=False)
-    target = fields.List(fields.Str(), load_default=[])
-    acquirer = fields.List(fields.Str(), load_default=[])
+    target = company_list_field("target")
+    acquirer = company_list_field("acquirer")
     transaction_price_total = price_bucket_list_field()
     transaction_price_stock = price_bucket_list_field()
     transaction_price_cash = price_bucket_list_field()
     transaction_price_assets = price_bucket_list_field()
     transaction_price_rollover = price_bucket_list_field()
     transaction_price_buyer_owned = price_bucket_list_field()
-    transaction_consideration = fields.List(fields.Str(), load_default=[])
-    target_type = fields.List(fields.Str(), load_default=[])
-    acquirer_type = fields.List(fields.Str(), load_default=[])
-    target_counsel = counsel_list_field()
-    acquirer_counsel = counsel_list_field()
-    target_industry = fields.List(fields.Str(), load_default=[])
-    acquirer_industry = fields.List(fields.Str(), load_default=[])
-    deal_status = fields.List(fields.Str(), load_default=[])
-    attitude = fields.List(fields.Str(), load_default=[])
-    deal_type = fields.List(fields.Str(), load_default=[])
-    purpose = fields.List(fields.Str(), load_default=[])
+    transaction_consideration = deal_detail_list_field("transaction_consideration")
+    target_type = deal_detail_list_field("target_type")
+    acquirer_type = deal_detail_list_field("acquirer_type")
+    target_counsel = counsel_list_field("target")
+    acquirer_counsel = counsel_list_field("acquirer")
+    target_industry = industry_list_field("target")
+    acquirer_industry = industry_list_field("acquirer")
+    deal_status = deal_detail_list_field("deal_status")
+    attitude = deal_detail_list_field("attitude")
+    deal_type = deal_detail_list_field("deal_type")
+    purpose = deal_detail_list_field("purpose")
     target_pe = pe_filter_list_field("target")
     acquirer_pe = pe_filter_list_field("acquirer")
-    agreement_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
-    section_uuid = fields.Str(load_default=None, allow_none=True, validate=validate_filter_id)
+    agreement_uuid = id_filter_field("agreement")
+    section_uuid = id_filter_field("section")
     include_dump = fields.Bool(
         load_default=True,
         metadata={
@@ -165,10 +165,10 @@ class AgreementsBulkArgsSchema(Schema):
         load_default=[],
         metadata={
             "description": (
-                "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is "
-                "present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
+                "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` "
+                "answers 400 when this filter is present: over REST, use "
+                "`GET /v1/search/agreements`. The MCP tools accept it."
             ),
-            "example": ["ma.termination.fee.target"],
         },
     )
 
@@ -467,8 +467,8 @@ class AgreementSearchResponseSchema(Schema):
         metadata={
             "description": (
                 "How total_count was computed: `mode` (exact/estimated), `method`, "
-                "`planning_reliability`, `exact_count_requested`. With `text_query`, a total "
-                "too expensive to count in time is reported as a lower bound "
+                "`planning_reliability`, `exact_count_requested`. A total that takes too long "
+                "to count is reported as a lower bound "
                 "(`method: filtered_lower_bound`, `total_count_is_approximate: true`)."
             ),
         },
@@ -731,6 +731,9 @@ class ReaderTermSchema(Schema):
     term = fields.Str(required=True)
     decls = fields.List(fields.Nested(ReaderTermDeclSchema), required=True)
     confidence = fields.Str(required=True, metadata={"description": "`high`, or `low` for common words like \"Law\"."})
+    use_count = fields.Int(
+        metadata={"description": "With `is_redacted`: how often the whole agreement uses the term, hidden text included."}
+    )
 
 
 class ReaderXrefSchema(Schema):

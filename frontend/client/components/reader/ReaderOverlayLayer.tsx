@@ -6,8 +6,10 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { decodeXmlEntities } from "@/lib/text-utils";
+import { focusInText } from "./jump-focus";
 import {
   anchorKey,
+  breaksOff,
   declLocation,
   excerpt,
   inferredNumberNote,
@@ -57,7 +59,11 @@ interface ReaderOverlayLayerProps {
 
 export function outlineNodeName(node: ReaderOutlineNode): string {
   if (node.kind === "article") return `Article ${node.label}`;
-  if (node.kind === "attachment") return node.label;
+  if (node.kind === "attachment") {
+    // The title is the printed heading. It is blank when it is hidden from a signed-out reader.
+    const [, first, rest] = /^\s*([a-z])([a-z]+)/i.exec(node.title) ?? /^x-([a-z])([a-z]+)/.exec(node.id)!;
+    return `${first.toUpperCase()}${rest.toLowerCase()} ${node.label}`;
+  }
   return `Section ${node.label}`;
 }
 
@@ -79,7 +85,8 @@ export function ReaderOverlayLayer({
   const openTimer = useRef<number | null>(null);
   const closeTimer = useRef<number | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const keyboardOrigin = useRef<HTMLElement | null>(null);
+  /** The term that gets focus back when its card closes. */
+  const origin = useRef<{ term: HTMLElement; keyboard: boolean } | null>(null);
   const activeRef = useRef(active);
   useEffect(() => {
     activeRef.current = active;
@@ -102,10 +109,10 @@ export function ReaderOverlayLayer({
 
   const restoreFocus = (event: Event) => {
     event.preventDefault();
-    const origin = keyboardOrigin.current;
-    keyboardOrigin.current = null;
+    const from = origin.current;
+    origin.current = null;
     if (claimFocus(event)) return;
-    if (origin?.isConnected && document.activeElement === document.body) origin.focus({ preventScroll: true });
+    if (from?.term.isConnected && document.activeElement === document.body) focusInText(from.term, from.keyboard);
   };
 
   useEffect(() => {
@@ -141,7 +148,7 @@ export function ReaderOverlayLayer({
       } else if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
         clearTimers();
-        keyboardOrigin.current = term;
+        origin.current = { term, keyboard: true };
         setActive({ kind: "term", termId: Number(term.dataset.termId), element: term, pinned: true, keyboard: true });
       }
     };
@@ -239,6 +246,8 @@ export function ReaderOverlayLayer({
         return;
       }
       clearTimers();
+      // The phone's sheet takes focus away from the text. The popover does not.
+      if (isMobile) origin.current = { term: target.element, keyboard: false };
       setActive((current) =>
         current?.element === target.element && current.pinned ? null : { ...target, pinned: true },
       );
@@ -390,7 +399,7 @@ function TermCard({
         <p className="text-muted-foreground">No definition was found for this term.</p>
       ) : null}
       {decls.map((decl, i) => {
-        const where = declLocation(decl);
+        const where = declLocation(decl, overlay);
         if (decl.redacted || !decl.anchor) {
           return (
             <p key={i} className="text-muted-foreground">
@@ -413,7 +422,7 @@ function TermCard({
             {preview ? (
               <p className="leading-relaxed text-foreground">
                 {preview.text}
-                {preview.truncated ? "…" : null}
+                {preview.truncated || breaksOff(overlay, decl.anchor) ? "…" : null}
               </p>
             ) : null}
             {aligned ? (
@@ -469,7 +478,7 @@ function XrefCard({
       <CardHeading inSheet={inSheet}>{heading}</CardHeading>
       {xref.status === "section_fallback" ? (
         <p className="text-xs text-muted-foreground">
-          {`${xref.text} was not found as its own subsection; this links to ${outlineNodeName(node).replace(/\.+$/, "")}.`}
+          {`${xref.text} was not found as its own subsection; this links to ${outlineNodeName(node)}.`}
         </p>
       ) : null}
       {node.inferred ? (

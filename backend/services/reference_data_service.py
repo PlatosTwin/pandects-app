@@ -16,7 +16,8 @@ from typing import cast
 from backend.core.caching import ttl_cached
 from backend.core.deps import ReferenceDataDeps
 from backend.models.main_db import database_cache_scope
-from backend.services.dumps import _single_slot
+from backend.services.agreements.listing import served_counsel_ids
+from backend.services.dumps import STORAGE_WAIT_SECONDS, _single_slot
 
 COUNSEL_TTL_SECONDS = int(os.environ.get("COUNSEL_TTL_SECONDS", "21600"))
 NAICS_TTL_SECONDS = int(os.environ.get("NAICS_TTL_SECONDS", "21600"))
@@ -106,6 +107,12 @@ def naics_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
 
 
 @ttl_cached(COUNSEL_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
+def served_counsel_id_list(deps: ReferenceDataDeps) -> tuple[int, ...]:
+    """The firms on a served agreement. The scan behind it reads every agreement."""
+    return tuple(sorted({counsel_id for (counsel_id,) in served_counsel_ids(deps).distinct().all()}))
+
+
+@ttl_cached(COUNSEL_TTL_SECONDS, key=_release_key, max_keys=2, require_dump=True)
 def counsel_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
     db = deps.db
     counsel = deps.Counsel
@@ -115,6 +122,7 @@ def counsel_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
             counsel.counsel_id,
             counsel.canonical_name,
         )
+        .filter(counsel.counsel_id.in_(served_counsel_id_list(deps)))
         .order_by(counsel.canonical_name.asc(), counsel.counsel_id.asc())
         .all(),
     )
@@ -138,6 +146,7 @@ def counsel_payload_cached(deps: ReferenceDataDeps) -> dict[str, object]:
     CHANGELOG_CACHE_TTL_SECONDS,
     key=_single_slot,
     retry_none_after=CHANGELOG_FAIL_TTL_SECONDS,
+    wait_for_refresh=STORAGE_WAIT_SECONDS,
 )
 def changelog_payload_cached(deps: ReferenceDataDeps) -> dict[str, object] | None:
     """The published changelog JSON, or None when R2 is unavailable.
@@ -204,10 +213,16 @@ def sanitized_changelog_release(release: dict[str, object]) -> dict[str, object]
 
 def changelog_response(
     deps: ReferenceDataDeps, *, dump_sha256: object, since: object
-) -> dict[str, object]:
-    """The /v1/changelog body: sanitized releases, filtered by the query args."""
+) -> dict[str, object] | None:
+    """The /v1/changelog body: sanitized releases, filtered by the query args.
+
+    None when R2 is unavailable and no earlier copy is cached. A server without R2 keys
+    has no releases, so its list is empty.
+    """
     payload = changelog_payload_cached(deps)
     if payload is None:
+        if deps.client is not None:
+            return None
         return {"latest_version": None, "latest_released": None, "releases": []}
     raw_releases = payload.get("releases")
     releases = [

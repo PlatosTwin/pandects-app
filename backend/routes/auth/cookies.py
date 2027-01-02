@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
+import uuid
 from base64 import urlsafe_b64encode
 from datetime import datetime
 
@@ -153,6 +154,19 @@ def _subject_digest(subject: str) -> str:
     if not secret:
         abort(503, description="Auth is not configured (missing AUTH_SECRET_KEY).")
     return hmac.new(secret.encode(), b"zitadel-subject:" + subject.encode(), hashlib.sha256).hexdigest()
+
+
+def signup_user_id(email: str) -> str:
+    """The user id in a sign-up answer.
+
+    It is the same for one email at every try and is no real id, so it does not
+    show whether the email had an account.
+    """
+    secret = os.environ.get("AUTH_SECRET_KEY")
+    if not secret:
+        abort(503, description="Auth is not configured (missing AUTH_SECRET_KEY).")
+    digest = hmac.new(secret.encode(), b"signup-user:" + email.encode(), hashlib.sha256).digest()
+    return str(uuid.UUID(bytes=digest[:16], version=4))
 
 
 def _cookie_names_subject(payload: dict[str, str] | None, subject: str) -> bool:

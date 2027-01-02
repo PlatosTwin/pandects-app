@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseSearchMode } from "@shared/search";
 import {
   buildSearchParams,
   buildSearchStateParams,
@@ -136,6 +137,21 @@ describe("search URL format", () => {
     void _page;
     void _pageSize;
     expect(parsed).toEqual(emptyArrays);
+  });
+
+  it("reads mode=deals as Deals, with its keyword", () => {
+    expect(["deals", "transactions", "tax", "sections", "", null].map(parseSearchMode))
+      .toEqual(["transactions", "transactions", "tax", "sections", "sections", "sections"]);
+    expect(parseSearchFilters(new URLSearchParams("mode=deals&q=ticking+fee")).text_query).toBe("ticking fee");
+  });
+
+  it("ignores blank values, and a year or yes/no value that the API refuses", () => {
+    const parsed = parseSearchFilters(new URLSearchParams(
+      "year=&year=abc&year=2024&target_pe=yes&target_pe=true&acquirer_pe=yes&target=&acquirer=+&target=Acme&deal_status=&standard_id=",
+    ));
+    expect(parsed).toMatchObject({
+      year: ["2024"], target_pe: ["true"], acquirer_pe: [], target: ["Acme"], acquirer: [], deal_status: [], clauseType: [],
+    });
   });
 
   it.each(["MA.Governing_Law", "Tax.Nav.Reps"])("normalizes %s once without changing party names", (id) => {

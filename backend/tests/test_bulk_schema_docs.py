@@ -142,6 +142,18 @@ class TableDocsTests(unittest.TestCase):
                 self.assertRegex(tables[table]["columns"][column], _GENERATOR.ALWAYS_NULL_RE)
         self.assertNotIn("embedding", tables["sections"]["description"])
 
+    def test_label_tables_relate_to_the_table_that_holds_every_taxonomy_level(self) -> None:
+        # A label can be a node of any level. A join to one level drops the others.
+        relationships = yaml.safe_load(_TABLE_DOCS_PATH.read_text())["relationships"]
+        for child in (
+            "section_taxonomy_labels.concept_id",
+            "tax_clause_assignments.standard_id",
+            "latest_sections_search_standard_ids.standard_id",
+        ):
+            with self.subTest(child=child):
+                parents = [ref.split(" > ")[1] for ref in relationships if ref.startswith(f"{child} ")]
+                self.assertEqual(parents, ["taxonomy_nodes.node_id"])
+
 
 if __name__ == "__main__":
     unittest.main()

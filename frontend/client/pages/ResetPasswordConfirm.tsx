@@ -1,12 +1,16 @@
-import { useMemo, useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { NewPasswordForm } from "@/components/auth/NewPasswordForm";
+import { StepTitle } from "@/components/auth/StepTitle";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { useAuth } from "@/hooks/use-auth";
+import { useEmailedLink } from "@/hooks/use-emailed-link";
 import { confirmPasswordReset } from "@/lib/auth-api";
+import { buildLoginPathWithNext } from "@/lib/auth-next";
 import { errorMessage, isApiError } from "@/lib/api/client";
+import { forgetResetReturn, resetReturn } from "@/lib/reset-return";
 
 const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
 
@@ -18,11 +22,9 @@ type ResetState =
 
 export default function ResetPasswordConfirm() {
   const { status, retrySession } = useAuth();
-  const location = useLocation();
-  const params = useMemo(() => new URLSearchParams(location.search), [location.search]);
-  const userId = params.get("user_id") ?? params.get("userID") ?? "";
-  const code = params.get("code") ?? "";
+  const { userId, code, forgetLink } = useEmailedLink();
   const linkComplete = Boolean(userId && code);
+  const [nextPath] = useState(resetReturn);
   const [state, setState] = useState<ResetState>({ kind: "form" });
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +39,8 @@ export default function ResetPasswordConfirm() {
         password,
         ...(signOutOnly ? { sign_out_only: true } : {}),
       });
+      forgetLink();
+      forgetResetReturn();
       setState({ kind: "done" });
       // The reset can have ended this browser's own session.
       if (status === "authenticated") void retrySession();
@@ -62,15 +66,17 @@ export default function ResetPasswordConfirm() {
             <Alert variant="destructive">
               <AlertTitle as="h2">Invalid reset link</AlertTitle>
               <AlertDescription>
-                The reset link is missing required information. Request a new password reset email.
+                The reset link is incomplete, or it was already used. Request a new password reset email.
               </AlertDescription>
             </Alert>
           ) : null}
 
           {state.kind === "done" ? (
-            <Alert>
-              <AlertTitle as="h2">Password updated</AlertTitle>
-              <AlertDescription className="grid gap-2">
+            <Alert role={undefined}>
+              <AlertTitle as="h2">
+                <StepTitle>Password updated</StepTitle>
+              </AlertTitle>
+              <AlertDescription role="alert" className="grid gap-2">
                 <p>
                   Every browser that used this account is signed out. Sign in with the new password.
                 </p>
@@ -111,14 +117,18 @@ export default function ResetPasswordConfirm() {
 
           {state.kind === "sign-out-failed" ? (
             <div>
-              <Button disabled={submitting} onClick={() => void submit(state.password, true)}>
+              <FocusableButton
+                autoFocus
+                inactive={submitting}
+                onClick={() => void submit(state.password, true)}
+              >
                 {submitting ? "Signing out…" : "Try again"}
-              </Button>
+              </FocusableButton>
             </div>
           ) : null}
 
           <div className="text-sm text-muted-foreground">
-            <Link to="/login" className={linkClassName}>
+            <Link to={buildLoginPathWithNext(nextPath)} className={linkClassName}>
               Back to sign in
             </Link>
           </div>

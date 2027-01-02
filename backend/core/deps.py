@@ -112,6 +112,14 @@ class SendSignupNotificationEmailProtocol(Protocol):
     ) -> None: ...
 
 
+class SendWelcomeEmailProtocol(Protocol):
+    def __call__(self, *, to_email: str, full_name: str | None = None) -> None: ...
+
+
+class SendOwnerEmailProtocol(Protocol):
+    def __call__(self, *, to_email: str) -> None: ...
+
+
 class SendFlagNotificationEmailProtocol(Protocol):
     def __call__(
         self,
@@ -161,7 +169,6 @@ class SectionsServiceDeps:
     LatestSectionsSearchStandardId: Any
     SectionTextSearch: Any
     Sections: Any
-    _SEARCH_EXPLAIN_ESTIMATE_ENABLED: bool
     _cached_exact_query_count: CachedExactQueryCountProtocol
 
 
@@ -194,6 +201,8 @@ class AgreementsDeps:
 
 @dataclass(frozen=True)
 class ReferenceDataDeps:
+    AgreementCounsel: Any
+    Agreements: Any
     Counsel: Any
     NaicsSector: Any
     NaicsSubSector: Any
@@ -205,6 +214,7 @@ class ReferenceDataDeps:
     TaxonomyL1: Any
     TaxonomyL2: Any
     TaxonomyL3: Any
+    XML: Any
     client: Any
     db: Any
 
@@ -235,11 +245,12 @@ class AuthDeps:
     _UUID_RE: Pattern[str]
     _auth_db_is_configured: Callable[[], bool]
     _auth_enumeration_delay: Callable[[], None]
-    _check_account_login_rate_limit: Callable[[str], None]
+    _check_account_login_rate_limit: Callable[[str, Callable[[], datetime | None]], None]
     _record_account_login_failure: Callable[[str], None]
     _record_account_login_success: Callable[[str], None]
     _account_code_attempt: Callable[[str], AbstractContextManager[None]]
     _count_verification_mail_request: Callable[[str], None]
+    _count_password_reset_request: Callable[[str], None]
     _auth_is_mocked: Callable[[], bool]
     _auth_session_transport: Callable[[], str]
     _authenticate_external_identity: AuthenticateExternalIdentityProtocol
@@ -265,8 +276,13 @@ class AuthDeps:
     _require_verified_user: RequireVerifiedUserProtocol
     _revoke_session_token: Callable[[str], None]
     _safe_next_path: Callable[[str | None], str | None]
+    _send_account_exists_email: SendOwnerEmailProtocol
+    _send_api_key_created_email: SendOwnerEmailProtocol
+    _send_password_changed_email: SendOwnerEmailProtocol
+    _send_sign_in_method_added_email: SendOwnerEmailProtocol
     _send_flag_notification_email: SendFlagNotificationEmailProtocol
     _send_signup_notification_email: SendSignupNotificationEmailProtocol
+    _send_welcome_email: SendWelcomeEmailProtocol
     _set_auth_cookies: SetAuthCookiesProtocol
     _set_csrf_cookie: SetCsrfCookieProtocol
     _status_response: StatusResponseProtocol

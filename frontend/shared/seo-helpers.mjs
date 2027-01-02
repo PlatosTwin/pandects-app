@@ -2,7 +2,9 @@ import { DYNAMIC_ROUTES, ROUTE_DEFINITION_BY_PATH } from "./route-manifest.mjs";
 
 const DEFAULT_TITLE = "Pandects";
 const OG_IMAGE_WIDTH = 1536;
-const OG_IMAGE_HEIGHT = 806;
+const OG_IMAGE_HEIGHT = 864;
+const OG_IMAGE_PATH = "/og.jpg?v=3";
+const OG_IMAGE_ALT = "A panda holding papers beside the Pandects wordmark";
 const OG_IMAGE_TYPE = "image/jpeg";
 const SEO_BLOCK_REGEX = /<!-- SEO:BEGIN -->[\s\S]*?<!-- SEO:END -->/;
 const TITLE_TAG_REGEX = /<title>[\s\S]*?<\/title>/i;
@@ -29,7 +31,7 @@ function getSeoConfigForLocation(pathname, search = "", origin) {
   const normalizedPath = normalizePathname(pathname);
   const normalizedSearch = normalizeSearch(search);
   const route = getRouteDefinition(normalizedPath);
-  const ogImage = `${origin}/og.jpg`;
+  const ogImage = origin + OG_IMAGE_PATH;
   const canonical = normalizedPath === "/" ? `${origin}/` : `${origin}${normalizedPath}`;
 
   if (!route) {
@@ -94,18 +96,9 @@ function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription })
     url: siteUrl,
     publisher: { "@id": organizationId },
     description: ROUTE_DEFINITION_BY_PATH.get("/").description,
-    potentialAction: {
-      "@type": "SearchAction",
-      target: {
-        "@type": "EntryPoint",
-        urlTemplate: `${siteUrl}search?q={search_term_string}`,
-      },
-      "query-input": "required name=search_term_string",
-    },
   };
 
   const graph = [organization, website];
-  const isDataset = canonical === `${origin}/bulk-data`;
   if (pageType !== "WebSite") {
     graph.push({
       "@type": pageType,
@@ -114,34 +107,7 @@ function buildJsonLd({ origin, canonical, pageType, pageName, pageDescription })
       url: canonical,
       description: pageDescription,
       isPartOf: { "@id": websiteId },
-      ...(isDataset && { mainEntity: { "@id": `${canonical}#dataset` } }),
       inLanguage: "en-US",
-    });
-  }
-
-  if (isDataset) {
-    graph.push({
-      "@type": "Dataset",
-      "@id": `${canonical}#dataset`,
-      name: "Pandects M&A Agreement Dataset",
-      description:
-        "Merger and acquisition agreements filed as SEC EDGAR exhibits since 2000, with full text, deal terms, counsel, sections, and partial clause labels.",
-      url: canonical,
-      mainEntityOfPage: { "@id": `${canonical}#webpage` },
-      keywords: ["merger agreements", "acquisition agreements", "M&A", "SEC EDGAR"],
-      license: `${origin}/license/data`,
-      creator: { "@id": organizationId },
-      publisher: { "@id": organizationId },
-      citation: "https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6653778",
-      isBasedOn: "https://www.sec.gov/edgar/search/",
-      isAccessibleForFree: true,
-      temporalCoverage: "2000/..",
-      distribution: {
-        "@type": "DataDownload",
-        name: "MariaDB SQL dump (gzip)",
-        encodingFormat: "application/gzip",
-        contentUrl: "https://bulk.pandects.org/dumps/latest.sql.gz",
-      },
     });
   }
 
@@ -207,8 +173,9 @@ function buildSeoPage(pathname, search = "", origin) {
 
 function injectSeoDocument(indexHtml, seo) {
   const block = buildSeoHtmlBlock(seo);
-  const withBlock = indexHtml.replace(SEO_BLOCK_REGEX, block);
-  return withBlock.replace(TITLE_TAG_REGEX, `<title>${escapeHtmlText(seo.title)}</title>`);
+  // Functions, because "$" in a replacement string has a meaning.
+  const withBlock = indexHtml.replace(SEO_BLOCK_REGEX, () => block);
+  return withBlock.replace(TITLE_TAG_REGEX, () => `<title>${escapeHtmlText(seo.title)}</title>`);
 }
 
 // Every head tag the SEO block carries, in page order. The prerendered block
@@ -238,12 +205,12 @@ function buildSeoHeadTags(seo) {
     meta("property", "og:image:width", String(OG_IMAGE_WIDTH)),
     meta("property", "og:image:height", String(OG_IMAGE_HEIGHT)),
     meta("property", "og:image:type", OG_IMAGE_TYPE),
-    meta("property", "og:image:alt", "Pandects"),
+    meta("property", "og:image:alt", OG_IMAGE_ALT),
     meta("name", "twitter:card", "summary_large_image"),
     meta("name", "twitter:title", seo.title),
     meta("name", "twitter:description", seo.description),
     meta("name", "twitter:image", seo.ogImage),
-    meta("name", "twitter:image:alt", "Pandects"),
+    meta("name", "twitter:image:alt", OG_IMAGE_ALT),
     meta("name", "twitter:site", "@pandects"),
     meta("name", "twitter:creator", "@pandects"),
   ];
@@ -288,6 +255,7 @@ function escapeJsonForHtmlScript(value) {
 export {
   DEFAULT_TITLE,
   OG_IMAGE_HEIGHT,
+  OG_IMAGE_PATH,
   OG_IMAGE_TYPE,
   OG_IMAGE_WIDTH,
   buildJsonLd,

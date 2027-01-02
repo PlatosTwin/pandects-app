@@ -89,17 +89,26 @@ def _character_ranges(chars: Iterable[str]) -> str:
     )
 
 
+# Filings print curly quotes, and keyboards type straight ones. The same characters are
+# in QUOTES in frontend/client/lib/normalized-matches.ts, which also has ″: NFKC turns
+# that into two primes here. InnoDB splits a word at each apostrophe but U+02BC, which it
+# reads as a letter, so MATCH can miss the few words printed with it.
+_CURLY_APOSTROPHES = "\u2018\u2019\u201b\u2032\u02bc"
+_CURLY_DOUBLE_QUOTES = "\u201c\u201d\u201e\u201f"
 _ACCENTED_LETTERS = _accented_letters()
 _ACCENT_VARIANTS = {
     base: _character_ranges(char for char, char_base in _ACCENTED_LETTERS.items() if char_base == base)
     for base in set(_ACCENTED_LETTERS.values())
 }
+_ACCENT_VARIANTS["'"] = _CURLY_APOSTROPHES
 _ACCENT_FOLDS: dict[int, str] = {
     **{ord(char): base for char, base in _ACCENTED_LETTERS.items()},
     **{code_point: "" for code_point in range(0x300, 0x370)},
     ord("œ"): "oe",
+    **dict.fromkeys(map(ord, _CURLY_APOSTROPHES), "'"),
+    **dict.fromkeys(map(ord, _CURLY_DOUBLE_QUOTES), '"'),
 }
-_TEXT_SEARCH_TERM_RE = re.compile(r"[^\W_]+(?:['’][^\W_]+)*(?:\*)?", re.UNICODE)
+_TEXT_SEARCH_TERM_RE = re.compile(r"[^\W_]+(?:'[^\W_]+)*(?:\*)?", re.UNICODE)
 
 
 def _normalized_query(text_query: str) -> str:
@@ -107,12 +116,15 @@ def _normalized_query(text_query: str) -> str:
 
 
 def searchable_form(text: str) -> str:
-    """The form in which two spellings of a word compare as equal, as in MATCH."""
+    """The form in which two spellings of a word compare as equal, as in MATCH.
+
+    Accents go, and each curly quote or apostrophe becomes the straight one.
+    """
     return unicodedata.normalize("NFKC", text).casefold().translate(_ACCENT_FOLDS)
 
 
 def parse_text_search_terms(text_query: str) -> list[str]:
-    """The words of the query in lower case, without accents."""
+    """The words of the query in lower case, without accents, with straight apostrophes."""
     normalized_query = _normalized_query(text_query)
     if not normalized_query:
         raise ValueError("text_query must contain searchable text.")
@@ -131,7 +143,7 @@ def parse_text_search_terms(text_query: str) -> list[str]:
             else ""
         )
         if not previous.isalnum() or (
-            following and (following.isalnum() or following in "_'’*")
+            following and (following.isalnum() or following in f"_'{_CURLY_APOSTROPHES}*")
         ):
             raise ValueError(
                 "Only a single trailing `*` on a word is supported for prefix matching."
@@ -161,10 +173,22 @@ def validate_text_query_syntax(text_query: str) -> None:
     _ = parse_text_search_terms(text_query)
 
 
+def _covered_stop_word(term: str) -> str | None:
+    """The stop word that a prefix term also matches: `with` for `wit*`."""
+    if not term.endswith("*"):
+        return None
+    stem = term[:-1].split("'")[-1]
+    return min((word for word in DEFAULT_INNODB_STOPWORDS if word.startswith(stem)), default=None)
+
+
 def _indexed_part(term: str) -> str | None:
     # InnoDB splits at apostrophes. Keep one indexed part per term so the
     # candidate query stays bounded. REGEXP checks the complete spelling.
-    parts = term.replace("’", "'").split("'")
+    # The index holds no stop words, so a prefix that covers one finds only a part
+    # of its matches and can never narrow the candidates.
+    parts = term.split("'")
+    if _covered_stop_word(term) is not None:
+        parts.pop()
     return max(
         (
             part
@@ -189,14 +213,25 @@ def compile_boolean_text_query(text_query: str, match_mode: str) -> str:
             f"any_terms queries may contain at most {MAX_ANY_TEXT_SEARCH_TERMS} terms."
         )
     candidates: list[str] = []
+    broad_prefix: tuple[str, str] | None = None
     for term in terms:
         part = _indexed_part(term)
         if part is not None:
             candidates.append(part)
+        elif (stop_word := _covered_stop_word(term)) is not None:
+            broad_prefix = broad_prefix or (term, stop_word)
         elif match_mode != "phrase":
             raise ValueError(
                 "all_terms and any_terms require an indexed part in each term. Use phrase mode for short or stop words."
             )
+    # Another required term finds the candidates, and REGEXP then checks the prefix.
+    # any_terms has no required term, so nothing would find the stop word.
+    if broad_prefix is not None and (match_mode == "any_terms" or not candidates):
+        prefix, stop_word = broad_prefix
+        raise ValueError(
+            f"The prefix `{prefix}` also matches `{stop_word}`, a common word that the index leaves out. "
+            + ("Use a longer prefix." if match_mode == "any_terms" else "Use a longer prefix or add another word.")
+        )
     if not candidates:
         raise ValueError(
             "Phrase queries must contain at least one indexed word or word prefix."
@@ -234,15 +269,19 @@ def _whole_words(pattern: str) -> str:
 def compile_term_text_patterns(text_query: str, match_mode: str) -> list[str]:
     """Literal checks required after MATCH for an unordered term query."""
     terms = dict.fromkeys(parse_text_search_terms(text_query))
-    apostrophe_terms = [term for term in terms if "'" in term or "’" in term]
-    if not apostrophe_terms:
+    # MATCH sees one part of a term with an apostrophe, and nothing of a prefix that
+    # covers a stop word.
+    unchecked_terms = [
+        term for term in terms if "'" in term or _covered_stop_word(term) is not None
+    ]
+    if not unchecked_terms:
         return []
     if match_mode == "any_terms":
         # MATCH does not say which candidate was found. A plain alternative
         # can satisfy the query even if every apostrophe term is absent.
         alternatives = "|".join(map(_term_pattern, terms))
         return [_whole_words(f"(?:{alternatives})")]
-    return [_whole_words(_term_pattern(term)) for term in apostrophe_terms]
+    return [_whole_words(_term_pattern(term)) for term in unchecked_terms]
 
 
 def compile_phrase_text_pattern(text_query: str) -> str:

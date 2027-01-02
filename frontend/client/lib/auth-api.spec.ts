@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // headers, body and credentials. Sign-in must not change when the module is
 // refactored, so this spec runs below authFetch, at the real network boundary.
 
-type AuthApi = typeof import("./auth-api");
+type AuthApi = typeof import("./auth-api") & typeof import("./session-api");
 
 interface SentRequest {
   url: string;
@@ -115,6 +115,12 @@ const CASES: Case[] = [
     },
   },
   {
+    name: "signOutEverywhere",
+    call: (a) => a.signOutEverywhere(),
+    url: "v1/auth/logout/everywhere",
+    method: "POST",
+  },
+  {
     name: "deleteAccount",
     call: (a) => a.deleteAccount({ confirm: "Delete" }),
     url: "v1/auth/account/delete",
@@ -196,11 +202,12 @@ const CASES: Case[] = [
       a.completeZitadelWebsiteAuth({
         intent_id: "i",
         intent_token: "t",
+        state: "s",
         user_id: "u",
       }),
     url: "v1/auth/zitadel/complete",
     method: "POST",
-    body: { intent_id: "i", intent_token: "t", user_id: "u" },
+    body: { intent_id: "i", intent_token: "t", state: "s", user_id: "u" },
   },
   {
     name: "finalizeZitadelWebsiteAuth",
@@ -285,7 +292,7 @@ async function loadAuthApi(transport: "cookie" | "bearer") {
       });
     }),
   );
-  const api = await import("./auth-api");
+  const api = { ...(await import("./auth-api")), ...(await import("./session-api")) };
   const { API_BASE_URL } = await import("./api-config");
   if (transport === "bearer") {
     const { setSessionToken } = await import("./auth-session");

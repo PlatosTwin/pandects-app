@@ -1,1 +1,1 @@
-{"parameters":[{"in":"path","name":"agreement_uuid","required":true,"schema":{"type":"string","minLength":1}}]}
+{"parameters":[{"in":"path","name":"agreement_uuid","description":"UUID of the agreement, from a search or a list.","example":"0fda38e0-7c88-50ad-ae06-b69ce29d868e","required":true,"schema":{"type":"string","minLength":1}}]}

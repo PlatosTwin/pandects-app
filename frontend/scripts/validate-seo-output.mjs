@@ -44,6 +44,18 @@ for (const route of SITEMAP_ROUTES) {
     `Invalid or missing sitemap URL for ${route.pathname}.`);
 }
 
+// Listed here apart from the manifest, so that a wrong flag there fails.
+const releasePages = ["/", "/about", "/agreement-index", "/bulk-data", "/leaderboards", "/trends-analyses"];
+const [, releaseDate] = dumps[0].timestamp.match(/^public_(\d{4}-\d{2}-\d{2})_/);
+for (const entry of sitemap.match(/<url>[\s\S]*?<\/url>/g) ?? []) {
+  const loc = entry.match(/<loc>(.*?)<\/loc>/)[1];
+  const lastmod = entry.match(/<lastmod>(.*?)<\/lastmod>/)?.[1];
+  const dated = releasePages.some((pathname) => PUBLIC_ORIGIN + pathname === loc);
+  assert(lastmod === (dated ? releaseDate : undefined), `Wrong sitemap date for ${loc}.`);
+}
+const titles = PRERENDER_ROUTES.filter((route) => route.indexable).map((route) => route.title);
+assert(new Set(titles).size === titles.length, "Two indexable pages share a title.");
+
 for (const route of PRERENDER_ROUTES) {
   const filePath = path.join(prerenderDir, route.prerenderFilename);
   if (!fs.existsSync(filePath)) {
@@ -134,6 +146,20 @@ for (const route of PRERENDER_ROUTES) {
   const json = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)?.[1];
   if (json) {
     const ids = JSON.parse(json)["@graph"].map((node) => node["@id"]);
+    const dataset = JSON.parse(json)["@graph"].find((node) => node["@type"] === "Dataset");
+    assert(Boolean(dataset) === (route.pathname === "/bulk-data"), `Wrong dataset markup on ${route.pathname}.`);
+    if (dataset) {
+      const example = html.match(/href="(\/sample\/[a-z0-9-]+\.csv)"/)?.[1];
+      assert(dataset.version === releases[0].version && dataset.dateModified === releaseDate
+        && dataset.temporalCoverage === "2000/.." && dataset.isAccessibleForFree
+        && dataset.license === `${PUBLIC_ORIGIN}/license/data`
+        && JSON.parse(json)["@graph"].some((node) => node.mainEntity?.["@id"] === dataset["@id"])
+        && dataset.description.includes(index.summary.processed_agreements.toLocaleString("en-US")),
+        "Wrong dataset release facts on Bulk Data.");
+      const files = dataset.distribution.map((file) => file.contentUrl);
+      assert(files.join() === [`https://bulk.pandects.org/dumps/${dumps[0].timestamp}.sql.gz`, PUBLIC_ORIGIN + example].join(),
+        "Wrong dataset files on Bulk Data.");
+    }
     assert(ids.every(Boolean) && new Set(ids).size === ids.length, `Invalid JSON-LD IDs for ${route.pathname}.`);
   }
   assert(!html.includes('<div id="root"></div>'), `${route.pathname} prerendered output has an empty root.`);
@@ -147,6 +173,16 @@ for (const route of PRERENDER_ROUTES) {
   );
   assert(html.includes(`<title>${escapeHtmlText(route.title)}</title>`) || html.includes(`<title>${route.title}</title>`),
     `${route.pathname} prerendered output is missing the route title.`);
+}
+
+for (const file of ["agreement.html", "agreement-year.html"]) {
+  const agreementShell = fs.readFileSync(path.join(prerenderDir, file), "utf-8");
+  assert(countMatches(agreementShell, /<div id="served-page"><\/div>/g) === 1, "nginx cannot fill the agreement page shell.");
+  assert(agreementShell.includes("<!-- SEO:BEGIN -->") && agreementShell.includes('content="noindex,follow"') && !agreementShell.includes('rel="canonical"'),
+    "The empty agreement page shell must stay out of search results.");
+  const shellStyles = [...agreementShell.matchAll(/<link rel="stylesheet"[^>]*href="(\/assets\/[^"]+)"/g)]
+    .map((match) => fs.readFileSync(path.join(spaDir, match[1]), "utf8"));
+  assert(shellStyles.some((css) => css.includes(".agreement-page")), "The agreement page shell is missing its styles.");
 }
 
 if (failures.length > 0) {

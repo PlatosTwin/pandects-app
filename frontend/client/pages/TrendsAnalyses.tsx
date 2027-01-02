@@ -1,4 +1,5 @@
 import { PageShell } from "@/components/PageShell";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { ErrorState } from "@/components/StateMessage";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -28,7 +29,7 @@ function TrendsSkeleton() {
 
 export default function TrendsAnalyses() {
   const { data, isLoading: pending, error, apiError, refetch } = useAgreementTrends();
-  const ownership = data?.ownership ?? (pending ? forPublishedRelease(figures)?.ownership : undefined);
+  const ownership = data?.ownership ?? forPublishedRelease(figures)?.ownership;
   const loading = pending && !ownership;
 
   return (
@@ -46,9 +47,11 @@ export default function TrendsAnalyses() {
       <div className="space-y-6">
         {loading ? <TrendsSkeleton /> : null}
 
-        {!loading && error ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
+        {error && !ownership ? <ErrorState error={apiError ?? error} onRetry={() => void refetch()} /> : null}
+        {error && ownership && !data ? <PublishedFiguresNote /> : null}
+        <SlowFiguresNote parts={[!error && ownership && !data && "figures"]} />
 
-        {!loading && !error && ownership ? (
+        {ownership ? (
           <Tabs defaultValue="ownership">
             <TabsList className="flex w-fit gap-4 rounded-none border-0 bg-transparent p-0 sm:gap-7">
               <TabsTrigger className={tabClassName} value="ownership">Ownership structure</TabsTrigger>

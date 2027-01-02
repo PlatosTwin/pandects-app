@@ -21,28 +21,33 @@ from sqlalchemy.orm import Query, Session
 from backend.core.config import bounded_statement, configure_auth_bind, configure_main_db
 from backend.core.deps import SectionsServiceDeps
 from backend.models.main_db import Agreements, LatestSectionsSearch, SectionTextSearch
-from backend.services.search_counts import build_search_count_cache_key, search_count_store
-from backend.services.search_count_policy import sections_total_count_metadata
+from backend.services.search_counts import build_search_count_cache_key, remember_exact_count, search_count_store
 from backend.services.sections_service import run_sections
 from backend.services.text_search_plans import (
+    FEW_CANDIDATES,
+    MANY_CANDIDATES,
+    TOO_MANY_CANDIDATES,
+    _CANDIDATE_COUNT_SECONDS,
+    _CANDIDATE_LIMIT,
+    word_frequency,
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
     TEXT_PLAN_DATE_SCAN,
     TEXT_PLAN_FULLTEXT,
-    TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     _TEXT_PLAN_CACHE_MAX_KEYS,
     _TEXT_PLAN_COLD_RETRY_SECONDS,
-    _TEXT_PLAN_SHORT_ATTEMPT_SECONDS,
     _remember_text_plan,
     _text_plan_cache,
     _remembered_text_plan,
     apply_section_text_join,
-    fetch_with_text_plan_race,
+    budgeted_exact_count,
     is_fts_result_cache_error,
     is_text_plan_exhausted_error,
     build_section_text_match_expression,
+    PAGE_TOO_SLOW_MESSAGE,
     is_statement_timeout_error,
     reset_text_plan_cache,
     text_plan_cache_key,
+    text_query_too_expensive_message,
 )
 from backend.schemas.sections import SectionsArgsPayload, SectionsArgsSchema
 from backend.core.text_search import (
@@ -57,7 +62,6 @@ from backend.core.text_search import (
 )
 
 
-_COUNT_POLICY = "backend.services.search_count_policy"
 
 # The fields have no class defaults, so spec=SectionsServiceDeps would not list them.
 _SECTIONS_DEPS_FIELDS = [field.name for field in dataclasses.fields(SectionsServiceDeps)]
@@ -74,9 +78,11 @@ def _query_mock() -> MagicMock:
 
 def _chained_query() -> MagicMock:
     query = _query_mock()
-    for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities", "add_columns"):
+    for method in ("execution_options", "join", "filter", "order_by", "offset", "limit", "with_entities", "add_columns", "select_from"):
         getattr(query, method).return_value = query
     query.all.return_value = []
+    # The count of candidates up to a limit. Most tests are about common words.
+    query.scalar.return_value = _CANDIDATE_LIMIT + 1
     return query
 
 
@@ -249,6 +255,27 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_boolean_text_query("it’s", "phrase")
 
+    def test_every_kind_of_apostrophe_and_quote_matches_the_others(self) -> None:
+        from backend.services.snippets import focused_snippet, text_match_patterns, text_match_snippet
+
+        marks = "'‘’‛′ʼ"
+        for typed in marks:
+            query = f"arm{typed}s length"
+            self.assertEqual(compile_boolean_text_query(query, "all_terms"), "+arm +length")
+            for printed in marks:
+                printed_text = f"at Arm{printed}s-Length terms"
+                with self.subTest(typed=typed, printed=printed):
+                    self.assertTrue(_phrase_found(query, printed_text.casefold()))
+                    for mode, found in (("phrase", [f"Arm{printed}s-Length"]), ("all_terms", [f"Arm{printed}s", "Length"])):
+                        _, matched = text_match_snippet(
+                            printed_text, patterns=text_match_patterns(query, mode), max_chars=120
+                        )
+                        self.assertEqual(matched, found)
+        self.assertFalse(_phrase_found("arm's length", "the arms length"))
+        for typed, printed_text in (('"Fee"', "the “Fee” means"), ("“Fee”", 'the "Fee" means'), ("arm's", "at arm’s length")):
+            with self.subTest(focus=typed):
+                self.assertEqual(focused_snippet(printed_text, focus_terms=[typed], max_chars=120)[1], [typed])
+
     def test_phrase_pattern_preserves_order_and_supports_prefixes(self) -> None:
         for normalized_text, found in (
             ("a material, adverse effect", True),
@@ -284,6 +311,35 @@ class CompileBooleanTextQueryTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             compile_boolean_text_query("the agreement", "all_terms")
+
+    def test_a_prefix_that_covers_a_stop_word_never_narrows_the_candidates(self) -> None:
+        # The index holds "without" but not "with", so +wit* would drop "with prejudice".
+        for query in ("wit* prejudice", "with* prejudice", "prejudice wit*"):
+            for mode in ("phrase", "all_terms"):
+                with self.subTest(query=query, mode=mode):
+                    self.assertEqual(compile_boolean_text_query(query, mode), "+prejudice")
+        self.assertTrue(_phrase_found("wit* prejudice", "dismissed with prejudice"))
+        self.assertTrue(_phrase_found("wit* prejudice", "without prejudice"))
+        self.assertEqual(compile_boolean_text_query("without* prejudice", "phrase"), "+without* +prejudice")
+        # Only the last part of a term with an apostrophe is a prefix.
+        self.assertEqual(compile_boolean_text_query("company’s wil* act", "phrase"), "+company +act")
+        self.assertEqual(compile_boolean_text_query("borrower'the*", "phrase"), "+borrower")
+
+    def test_all_terms_checks_a_prefix_that_covers_a_stop_word(self) -> None:
+        (pattern,) = compile_term_text_patterns("wit* prejudice", "all_terms")
+        found = re.compile(pattern.replace("[[:>:]]", r"\b").replace("[:alnum:]", r"\w"))
+        self.assertIsNotNone(found.search("released with no prejudice"))
+        self.assertIsNone(found.search("prejudice to any party"))
+        self.assertEqual(compile_term_text_patterns("without* prejudice", "all_terms"), [])
+
+    def test_a_prefix_that_covers_a_stop_word_cannot_carry_a_search(self) -> None:
+        for query, mode in (
+            ("wit*", "phrase"), ("wit*", "all_terms"), ("wit*", "any_terms"),
+            ("the wit*", "phrase"), ("wit* prejudice", "any_terms"),
+        ):
+            with self.subTest(query=query, mode=mode), self.assertRaises(ValidationError) as raised:
+                _parsed_args(text_query=query, text_match_mode=mode)
+            self.assertIn("also matches `with`", str(raised.exception))
 
 
 class AccentTests(unittest.TestCase):
@@ -330,6 +386,31 @@ class AccentTests(unittest.TestCase):
                 self.assertTrue(pattern.startswith(r"\b"), pattern)
                 self.assertNotIn("[[:<:]]", pattern)
 
+    def test_the_excerpt_shows_the_place_with_the_most_terms(self) -> None:
+        from backend.services.snippets import text_match_patterns, text_match_snippet
+
+        filler = "Other words of the section stand here. " * 20
+        for name, query, text, shown in (
+            ("both words close together", "ticking fee",
+             f"A fee is due. {filler}The Ticking Fee starts on day 60. {filler}The ticking fee ends.",
+             ["Ticking", "Fee"]),
+            ("the first of two such places", "ticking fee",
+             f"{filler}A first fee, ticking daily. {filler}The Ticking Fee.", ["ticking", "fee"]),
+            ("words that are always far apart", "ticking fee",
+             f"A fee. {filler}One fee. {filler}A clock is ticking. {filler}Last fee.", ["ticking"]),
+            ("one word", "fee", f"{filler}A Fee. {filler}The fee.", ["Fee"]),
+        ):
+            for mode in ("all_terms", "any_terms"):
+                with self.subTest(name, mode=mode):
+                    snippet, matched = text_match_snippet(
+                        text, patterns=text_match_patterns(query, mode), max_chars=160
+                    )
+                    self.assertLessEqual(len(snippet), 166)
+                    for word in shown:
+                        self.assertIn(word, snippet)
+                        self.assertIn(word, matched)
+                    self.assertEqual(len(matched), len(query.split()))
+
     def test_the_excerpt_shows_and_names_the_accented_match(self) -> None:
         from backend.services.snippets import text_match_patterns, text_match_snippet
 
@@ -346,6 +427,25 @@ class AccentTests(unittest.TestCase):
                         shown = unicodedata.normalize("NFC", original)
                         self.assertEqual(" ".join(matched), shown)
                         self.assertIn(shown + ", as agent", snippet)
+
+
+class QuotedSnippetTests(unittest.TestCase):
+    def test_matched_terms_hold_only_whole_words_that_the_snippet_shows(self):
+        from backend.services.snippets import quoted_snippet
+
+        quote = "Parent shall pay to the Company, by wire transfer of same day funds, a fee of $25,000,000 (the “Parent Termination Fee”)"
+        text = f"{'Background words. ' * 20}{quote} within two Business Days."
+        cuts = set()
+        for max_chars in range(120, 260):
+            with self.subTest(max_chars=max_chars):
+                snippet, matched = quoted_snippet(text, quotes=[quote], max_chars=max_chars)
+                self.assertEqual(len(matched), 1)
+                self.assertIn(matched[0], snippet)
+                self.assertTrue(quote.startswith(matched[0]))
+                self.assertRegex(quote[len(matched[0]):], r"^(\W|$)")
+                cuts.add(matched[0])
+        self.assertIn(quote.rstrip("”)"), cuts)
+        self.assertGreater(len(cuts), 5)
 
 
 class TextMatchSnippetTests(unittest.TestCase):
@@ -560,6 +660,19 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
                     [candidates, *compile_term_text_patterns("borrower’s cons*", mode)],
                 )
 
+    def test_neither_plan_requires_a_prefix_that_covers_a_stop_word(self) -> None:
+        column = Table("section_text_search", MetaData(), Column("normalized_text", Text)).c.normalized_text
+        for mode, check in (
+            ("phrase", compile_phrase_text_pattern("wit* prejudice")),
+            ("all_terms", *compile_term_text_patterns("wit* prejudice", "all_terms")),
+        ):
+            with self.subTest(mode=mode):
+                fulltext = build_section_text_match_expression(column, text_query="wit* prejudice", match_mode=mode)
+                self.assertEqual(
+                    list(select(column).where(fulltext).compile(dialect=mysql.dialect()).params.values()),
+                    ["+prejudice", check],
+                )
+
     def test_mysql_fulltext_query_is_parameterized(self) -> None:
         metadata = MetaData()
         text_search = Table(
@@ -635,48 +748,6 @@ class SectionTextMatchExpressionTests(unittest.TestCase):
                 text_query="   ",
             )
         query.join.assert_not_called()
-
-
-class SectionTextCountTests(unittest.TestCase):
-    def test_text_auto_count_prefers_a_credible_planner_estimate(self) -> None:
-        deps = _deps_mock()
-        self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=125))
-
-        result = sections_total_count_metadata(
-            deps,
-            query=_query_mock(),
-            page=1,
-            page_size=10,
-            item_count=10,
-            has_next=True,
-            has_filters=True,
-            count_mode="auto",
-            count_cache_key="text-search",
-            prefer_estimate=True,
-        )
-
-        self.assertEqual(result, (125, True, "table_estimate"))
-        deps._cached_exact_query_count.assert_not_called()
-
-    def test_auto_count_uses_exact_count_instead_of_a_page_lower_bound(self) -> None:
-        deps = _deps_mock()
-        self.enterContext(patch(f"{_COUNT_POLICY}.estimated_query_row_count", return_value=10))
-        deps._cached_exact_query_count.return_value = 37
-
-        result = sections_total_count_metadata(
-            deps,
-            query=_query_mock(),
-            page=3,
-            page_size=10,
-            item_count=10,
-            has_next=True,
-            has_filters=True,
-            count_mode="auto",
-            count_cache_key="filtered-search",
-        )
-
-        self.assertEqual(result, (37, False, "query_count"))
-        deps._cached_exact_query_count.assert_called_once()
 
 
 class SectionTextSearchAvailabilityTests(unittest.TestCase):
@@ -784,8 +855,8 @@ class StatementTimeoutTests(unittest.TestCase):
 
     def test_main_db_engine_gets_a_session_statement_ceiling_on_mysql_only(self) -> None:
         for uri, expected in (
-            ("mysql+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55"),
-            ("mariadb+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55"),
+            ("mysql+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55, SESSION tx_read_only=1"),
+            ("mariadb+pymysql://user:pass@db.internal:3306/pdx", "SET SESSION max_statement_time=55, SESSION tx_read_only=1"),
             ("sqlite:///:memory:", None),
         ):
             with self.subTest(uri=uri):
@@ -860,21 +931,28 @@ class StatementTimeoutTests(unittest.TestCase):
             _ = run_sections(
                 deps,
                 ctx=_CTX,
-                parsed_args=_parsed_args(text_query="the*", text_match_mode="phrase"),
+                parsed_args=_parsed_args(text_query="agre*", text_match_mode="phrase"),
             )
 
         self.assertEqual(
             caught.exception.messages,
-            {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]},
+            {"text_query": [text_query_too_expensive_message("phrase")]},
         )
         # A phrase search races both plans, so a query that times out under each
         # one rolls back per aborted attempt before the error surfaces.
         deps.db.session.rollback.assert_called()
 
-    def test_other_operational_errors_and_non_text_timeouts_propagate(self) -> None:
+    def test_a_page_without_text_that_times_out_says_how_to_get_one(self) -> None:
+        query = _chained_query()
+        query.all.side_effect = _statement_timeout()
+        with self.assertRaises(ValidationError) as caught:
+            _ = run_sections(_service_deps(query), ctx=_CTX, parsed_args=_parsed_args(year=[2020]))
+        self.assertEqual(caught.exception.messages, {"page": [PAGE_TOO_SLOW_MESSAGE]})
+
+    def test_other_operational_errors_propagate(self) -> None:
         for parsed_args, error in (
             (_parsed_args(text_query="material"), OperationalError("SELECT 1", {}, Exception(2013, "gone"))),
-            (_parsed_args(year=[2020]), _statement_timeout()),
+            (_parsed_args(year=[2020]), OperationalError("SELECT 1", {}, Exception(2013, "gone"))),
         ):
             with self.subTest(text_query=parsed_args["text_query"]):
                 query = _chained_query()
@@ -898,6 +976,21 @@ class SectionExactCountCacheTests(unittest.TestCase):
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
                 self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
                 self.assertTrue(response["total_count_is_approximate"])
+
+    def test_a_failed_count_is_tried_again_after_two_minutes(self) -> None:
+        self.addCleanup(reset_text_plan_cache)
+        now = 1000.0
+        attempts = MagicMock(side_effect=[_statement_timeout(), 18652])
+        with patch("backend.core.caching.time.time", side_effect=lambda: now):
+            totals = []
+            for now in (1000.0, 1100.0, 1121.0):
+                totals.append(
+                    budgeted_exact_count(
+                        MagicMock(), cached_exact_query_count=attempts, query=MagicMock(), cache_key="slow-moment"
+                    )
+                )
+        self.assertEqual(totals, [None, None, 18652])
+        self.assertEqual(attempts.call_count, 2)
 
     def test_empty_page_offset_cannot_be_a_lower_bound_on_matches(self) -> None:
         for mode in ("exact", "auto"):
@@ -930,6 +1023,9 @@ class SectionExactCountCacheTests(unittest.TestCase):
         self.assertEqual(response["total_count"], 7)
         self.assertFalse(response["total_count_is_approximate"])
         self.assertNotIn("total_agreement_count", response)
+        notes = cast(dict[str, list[str]], response["interpretation"])["notes"]
+        self.assertIn("The count of agreements timed out", notes[-1])
+        self.assertFalse([note for note in notes if note.startswith("Counts were computed exactly")])
 
     def test_exact_count_mode_memoizes_section_and_agreement_counts(self) -> None:
         query = _chained_query()
@@ -968,27 +1064,28 @@ class SectionExactCountCacheTests(unittest.TestCase):
         self.assertNotEqual(first, second)
         self.assertNotEqual(first_agreements, second_agreements)
 
-    def test_exact_count_metadata_uses_the_shared_cache_key(self) -> None:
-        deps = _deps_mock()
-        deps._cached_exact_query_count.return_value = 41
+    def test_a_stored_total_answers_a_count_that_timed_out_before(self) -> None:
+        reset_text_plan_cache()
+        self.addCleanup(reset_text_plan_cache)
+        self.enterContext(patch("backend.services.search_counts.unverified_dump_request", return_value=False))
+        query = _chained_query()
+        query.all.return_value = [{}] * 6
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = _statement_timeout()
+        args = {"target": ["Stored After Timeout"], "page_size": 5}
+        exact = _parsed_args(**args, count_mode="exact")
+        self.addCleanup(search_count_store.clear)
 
-        result = sections_total_count_metadata(
-            deps,
-            query=_query_mock(),
-            page=4,
-            page_size=10,
-            item_count=10,
-            has_next=True,
-            has_filters=True,
-            count_mode="exact",
-            count_cache_key="filtered-search",
-        )
+        first = run_sections(deps, ctx=_CTX, parsed_args=exact)
+        remember_exact_count(build_search_count_cache_key("sections", exact), 18_652)
+        for mode in ("auto", "exact"):
+            with self.subTest(mode=mode):
+                response = run_sections(deps, ctx=_CTX, parsed_args=_parsed_args(**args, count_mode=mode))
+                self.assertEqual(
+                    (response["total_count"], response["total_count_is_approximate"]), (18_652, False)
+                )
 
-        self.assertEqual(result, (41, False, "query_count"))
-        self.assertEqual(
-            deps._cached_exact_query_count.call_args.kwargs["cache_key"],
-            "filtered-search",
-        )
+        self.assertEqual((first["total_count"], first["count_metadata"]["method"]), (6, "filtered_lower_bound"))
 
 
 class SectionTextSchemaTests(unittest.TestCase):
@@ -1034,22 +1131,22 @@ class PhrasePlanRaceTests(unittest.TestCase):
         deps.db.session.rollback.assert_called_once()
 
     def test_cold_cache_retries_the_first_plan_with_the_full_budget(self) -> None:
-        # Just after a database restart: the date-ordered page misses its short
-        # race budget, the FULLTEXT plan overflows its result cache on a common
-        # phrase, and the date-ordered plan then succeeds given the full budget.
+        # Just after a database restart: the date-ordered page misses its two short
+        # tries, the FULLTEXT plan overflows its result cache on a common phrase,
+        # and the date-ordered plan then succeeds given more time.
         parsed_args = _parsed_args(
             text_query="material adverse effect means", text_match_mode="phrase"
         )
         query = _chained_query()
-        query.all.side_effect = [_statement_timeout(), _fts_out_of_memory(), []]
+        query.all.side_effect = [_statement_timeout(), _statement_timeout(), _fts_out_of_memory(), []]
         deps = _service_deps(query)
 
         result = run_sections(deps, ctx=cast(Any, _CTX), parsed_args=parsed_args)
 
         self.assertEqual(cast(dict[str, object], result)["results"], [])
-        self.assertEqual(query.all.call_count, 3)
-        self.assertEqual(deps.db.session.rollback.call_count, 2)
-        # The retry runs under its own budget, not the 2s race budget. No count
+        self.assertEqual(query.all.call_count, 4)
+        self.assertEqual(deps.db.session.rollback.call_count, 3)
+        # The retry runs under its own budget, not that of a turn. No count
         # follows an empty first page, so the last budget set is the retry's.
         self.assertEqual(
             query.execution_options.call_args_list[-1].kwargs,
@@ -1060,31 +1157,24 @@ class PhrasePlanRaceTests(unittest.TestCase):
             TEXT_PLAN_DATE_SCAN,
         )
 
-    def test_no_retry_unless_the_fallback_overflowed_after_a_cut_short_first_try(
-        self,
-    ) -> None:
-        # Only "date scan cut short, then FULLTEXT overflowed" says the phrase is
-        # common and its date-ordered page cheap. Anything else fails as before.
-        for first, second in (
-            (_fts_out_of_memory(), _fts_out_of_memory()),
-            (_statement_timeout(), _statement_timeout()),
-            (_fts_out_of_memory(), _statement_timeout()),
+    def test_words_that_overflow_the_index_get_one_longer_scan(self) -> None:
+        overflow, timeout = _fts_out_of_memory(), _statement_timeout()
+        for outcomes, tries in (
+            ((timeout, timeout, overflow, timeout), 4),
+            # Here the date-ordered plan of a word search overflowed, which reads the index too.
+            ((overflow,), 1),
+            ((timeout,) * 3, 3),
         ):
-            with self.subTest(first=first, second=second):
+            with self.subTest(outcomes=outcomes):
                 reset_text_plan_cache()
                 query = _chained_query()
-                query.all.side_effect = [first, second, []]
-                deps = _service_deps(query)
+                query.all.side_effect = [*outcomes, []]
                 with self.assertRaises(ValidationError):
                     _ = run_sections(
-                        deps,
-                        ctx=cast(Any, _CTX),
-                        parsed_args=_parsed_args(
-                            text_query="material adverse effect",
-                            text_match_mode="phrase",
-                        ),
+                        _service_deps(query), ctx=cast(Any, _CTX),
+                        parsed_args=_parsed_args(text_query="material adverse effect"),
                     )
-                self.assertEqual(query.all.call_count, 2)
+                self.assertEqual(query.all.call_count, tries)
 
     def test_unrelated_fallback_error_is_not_retried(self) -> None:
         query = _chained_query()
@@ -1104,25 +1194,6 @@ class PhrasePlanRaceTests(unittest.TestCase):
             )
         self.assertEqual(query.all.call_count, 2)
         deps.db.session.rollback.assert_called_once()
-
-    def test_cold_cache_retry_that_still_fails_is_a_client_error(self) -> None:
-        query = _chained_query()
-        query.all.side_effect = [_statement_timeout(), _fts_out_of_memory(), _statement_timeout()]
-        deps = _service_deps(query)
-
-        with self.assertRaises(ValidationError) as caught:
-            _ = run_sections(
-                deps,
-                ctx=cast(Any, _CTX),
-                parsed_args=_parsed_args(
-                    text_query="material adverse effect means", text_match_mode="phrase"
-                ),
-            )
-
-        self.assertEqual(
-            caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}
-        )
-        self.assertEqual(query.all.call_count, 3)
 
     def test_remembered_plan_skips_the_race_on_later_pages(self) -> None:
         parsed_args = _parsed_args(
@@ -1154,6 +1225,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 with (
                     patch("backend.services.sections_service.expand_taxonomy_standard_ids_cached", return_value=("example",)),
                     patch("backend.services.sections_service.standard_id_filter_expr", return_value=True),
+                    patch("backend.services.sections_service.taxonomy_total_note", return_value=""),
                 ):
                     response = run_sections(deps, ctx=_CTX, parsed_args=args)
                 self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
@@ -1164,7 +1236,7 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 window.all.assert_called_once()
                 query.all.assert_called_once()
 
-    def test_non_phrase_modes_without_a_clause_do_not_race(self) -> None:
+    def test_a_requested_count_of_words_does_not_race(self) -> None:
         for mode in ("all_terms", "any_terms"):
             with self.subTest(mode=mode):
                 reset_text_plan_cache()
@@ -1172,45 +1244,16 @@ class PhrasePlanRaceTests(unittest.TestCase):
                 query.all.side_effect = [_statement_timeout(), []]
                 deps = _service_deps(query)
 
-                # Only phrase mode has a second plan: without the REGEXP filter the
-                # FULLTEXT predicate is the whole search, so a timeout must surface.
+                # The date-ordered plan stops at a full page, so it cannot give the total.
                 with self.assertRaises(ValidationError):
                     _ = run_sections(
                         deps,
                         ctx=cast(Any, _CTX),
                         parsed_args=_parsed_args(
-                            text_query="material adverse effect", text_match_mode=mode
+                            text_query="material adverse effect", text_match_mode=mode, count_mode="exact"
                         ),
                     )
                 self.assertEqual(query.all.call_count, 1)
-
-    def test_exhausted_remembered_plan_tries_the_other_with_the_short_budget(self) -> None:
-        for remembered, alternate, error in (
-            (TEXT_PLAN_DATE_SCAN, TEXT_PLAN_FULLTEXT, _statement_timeout()),
-            (TEXT_PLAN_FULLTEXT, TEXT_PLAN_DATE_SCAN, _fts_out_of_memory()),
-        ):
-            with self.subTest(remembered=remembered):
-                _remember_text_plan("same-filter", remembered)
-                plans = {remembered: _chained_query(), alternate: _chained_query()}
-                plans[remembered].all.side_effect = error
-                plans[alternate].all.return_value = ["hit"]
-                db = MagicMock()
-                rows, _ = fetch_with_text_plan_race(
-                    db,
-                    fulltext_query=plans[TEXT_PLAN_FULLTEXT],
-                    date_scan_query=plans[TEXT_PLAN_DATE_SCAN],
-                    cache_key="same-filter",
-                    offset=50,
-                    limit=26,
-                )
-                self.assertEqual(rows, ["hit"])
-                db.session.rollback.assert_called_once()
-                plans[alternate].execution_options.assert_called_once_with(
-                    max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS
-                )
-                plans[alternate].offset.assert_called_once_with(50)
-                plans[alternate].limit.assert_called_once_with(26)
-                self.assertEqual(_remembered_text_plan("same-filter"), alternate)
 
     def test_remembered_plan_does_not_retry_unrelated_database_errors(self) -> None:
         args = _parsed_args(text_query="material adverse effect")
@@ -1220,15 +1263,6 @@ class PhrasePlanRaceTests(unittest.TestCase):
         with self.assertRaises(OperationalError):
             run_sections(_service_deps(query), ctx=cast(Any, _CTX), parsed_args=args)
         self.assertEqual(query.all.call_count, 1)
-
-    def test_remembered_plan_never_gets_an_extra_cold_retry(self) -> None:
-        args = _parsed_args(text_query="material adverse effect")
-        _remember_text_plan(_plan_key(args), TEXT_PLAN_DATE_SCAN)
-        query = _chained_query()
-        query.all.side_effect = [_statement_timeout(), _fts_out_of_memory(), []]
-        with self.assertRaises(ValidationError):
-            run_sections(_service_deps(query), ctx=cast(Any, _CTX), parsed_args=args)
-        self.assertEqual(query.all.call_count, 2)
 
     def test_plan_choice_is_remembered_after_a_fallback(self) -> None:
         parsed_args = _parsed_args(
@@ -1277,11 +1311,13 @@ class SortPlanTests(unittest.TestCase):
         return plan
 
     def _search(
-        self, *, scan: object = (), fulltext: object = (), count: object = 0, **args: object
+        self, *, scan: object = (), fulltext: object = (), count: object = 0,
+        candidates: object = _CANDIDATE_LIMIT + 1, **args: object
     ) -> list[tuple[str, int]]:
         """Run one phrase search and return its attempts, in order."""
         self.attempts.clear()
         query = self._plan("scan", scan)
+        query.scalar.side_effect = [candidates]
         query.add_columns.return_value = self._plan("fulltext", fulltext)
         query.add_columns.side_effect = None
         deps = _service_deps(query)
@@ -1291,43 +1327,74 @@ class SortPlanTests(unittest.TestCase):
         )
         return list(self.attempts)
 
-    def test_the_winner_of_a_date_sort_does_not_choose_the_plan_of_another_sort(self) -> None:
-        self.assertEqual(self._search(), [("scan", 2)])
-        self.assertEqual(self._search(page=2), [("scan", 20)])  # remembered
-        self.assertEqual(self._search(sort_by="target"), [("scan", 2)])
-        # Target and acquirer cost the same, so they share a plan.
-        self.assertEqual(self._search(sort_by="acquirer"), [("scan", 20)])
-        # The oldest filings can need the other plan than the newest.
-        self.assertEqual(self._search(sort_direction="asc"), [("scan", 2)])
-        # The other sorts left the choice for the date sort as it was.
-        self.assertEqual(self._search(page=2), [("scan", 20)])
-
-    def test_a_new_sort_starts_with_its_own_short_try(self) -> None:
-        for sort_by in ("target", "acquirer"):
-            with self.subTest(sort_by=sort_by):
+    def test_the_number_of_candidates_divides_the_time_after_a_short_scan(self) -> None:
+        cut, overflow = _statement_timeout(), _fts_out_of_memory()
+        self.assertEqual(self._search(candidates=AssertionError("counted")), [("scan", 0.7)])
+        few = [("fulltext", 20), ("scan", 2)]
+        short = [("scan", 2.5), ("fulltext", 10.8), ("scan", 5)]
+        long = [("scan", 1.3), ("fulltext", 20)]
+        for candidates, page_size, turns in (
+            (_CANDIDATE_LIMIT, 10, few), (_CANDIDATE_LIMIT, 50, few), (_CANDIDATE_LIMIT + 1, 10, short),
+            (_CANDIDATE_LIMIT + 1, 11, long), (cut, 10, short), (cut, 50, long), (overflow, 50, [("scan", 8)]),
+        ):
+            with self.subTest(candidates=candidates, page_size=page_size):
                 reset_text_plan_cache()
-                _ = self._search()  # the scan wins by date
-                first = self._search(sort_by=sort_by, scan=_statement_timeout())
-                self.assertEqual(first, [("scan", 2), ("fulltext", 20)])
-                self.assertEqual(self._search(sort_by=sort_by, page=2), [("fulltext", 20)])
+                with self.assertRaises(ValidationError) as caught:
+                    _ = self._search(scan=cut, fulltext=cut, candidates=candidates, page_size=page_size)
+                self.assertEqual(
+                    caught.exception.messages, {"text_query": [text_query_too_expensive_message("phrase")]}
+                )
+                self.assertEqual(self.attempts, [("scan", 0.7), *turns])
+        self.assertEqual(0.7 + _CANDIDATE_COUNT_SECONDS + sum(seconds for _, seconds in short), 22)
 
-    def test_no_search_page_holds_its_slot_longer_than_a_short_and_a_full_try(self) -> None:
-        # The clock is read before the first try and after the index runs out of memory.
+    def test_an_order_without_an_index_gives_the_time_to_the_fulltext_plan(self) -> None:
+        cut = _statement_timeout()
+        with self.assertRaises(ValidationError):
+            _ = self._search(sort_by="target", scan=cut, fulltext=cut)
+        self.assertEqual(self.attempts, [("scan", 0.5), ("fulltext", 20), ("scan", 1.5)])
+
+    def test_a_later_page_starts_with_a_fulltext_winner(self) -> None:
+        cut = _statement_timeout()
+        self.assertEqual(self._search(scan=cut, candidates=5), [("scan", 0.7), ("fulltext", 20)])
+        self.assertEqual(self._search(page=2), [("fulltext", 20)])
+        self.assertEqual(self._search(page=3), [("fulltext", 20)])
+        self.assertEqual(self._search(page=4, fulltext=cut), [("fulltext", 20), ("scan", 2)])
+        self.assertEqual(self._search(page=5), [("scan", 20)])
+
+    def test_only_a_phrase_keeps_a_long_scan_on_later_pages(self) -> None:
+        cut = _statement_timeout()
+        for mode, turns in (
+            ("phrase", [("scan", 20), ("fulltext", 2)]),
+            ("all_terms", [("scan", 2), ("fulltext", 20)]),
+            ("any_terms", [("scan", 2), ("fulltext", 20)]),
+        ):
+            with self.subTest(mode=mode):
+                words = {"text_match_mode": mode, "text_query": "escrow"}
+                _ = self._search(**words)
+                with self.assertRaises(ValidationError):
+                    _ = self._search(**words, page=3, scan=cut, fulltext=cut, candidates=AssertionError("counted"))
+                self.assertEqual(self.attempts, turns)
+
+    def test_the_winner_of_one_sort_does_not_choose_the_plan_of_another(self) -> None:
+        _ = self._search(sort_by="target", scan=_statement_timeout())
+        # Target and acquirer cost the same, so they share a plan.
+        self.assertEqual(self._search(sort_by="acquirer"), [("fulltext", 20)])
+        for args in ({}, {"sort_direction": "asc"}):
+            self.assertEqual(self._search(**args), [("scan", 0.7)])
+
+    def test_no_search_page_holds_its_slot_longer_than_the_tries_together(self) -> None:
+        # The clock is read at the start and then before and after each try.
+        overflow = [("scan", 0.5), ("fulltext", 20)]
         for elapsed, retry in ((5, [("scan", 8)]), (16, [("scan", 6)]), (22, [])):
             with self.subTest(elapsed=elapsed):
                 reset_text_plan_cache()
+                clock = [100.0, 100.0, 100.5, 100.5, *[100.0 + elapsed] * 3]
                 with (
-                    patch("backend.services.text_search_plans.time.monotonic", side_effect=[100.0, 100.0 + elapsed]),
+                    patch("backend.services.text_search_plans.time.monotonic", side_effect=clock),
                     self.assertRaises(ValidationError),
                 ):
                     _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_fts_out_of_memory())
-                self.assertEqual(self.attempts, [("scan", 2), ("fulltext", 20), *retry])
-
-    def test_both_plans_failing_is_the_documented_422(self) -> None:
-        with self.assertRaises(ValidationError) as caught:
-            _ = self._search(sort_by="target", scan=_statement_timeout(), fulltext=_statement_timeout())
-        self.assertEqual(caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]})
-        self.assertEqual(len(self.attempts), 2)
+                self.assertEqual(self.attempts, [*overflow, *retry])
 
     def test_a_remembered_plan_belongs_to_one_search_and_the_store_is_bounded(self) -> None:
         searches: list[dict[str, object]] = [
@@ -1366,22 +1433,6 @@ class FtsResultCacheLimitTests(unittest.TestCase):
             )
         )
 
-    def test_result_cache_overflow_falls_back_to_the_other_plan(self) -> None:
-        query = _chained_query()
-        query.all.side_effect = [_fts_out_of_memory(), []]
-        deps = _service_deps(query)
-
-        result = run_sections(
-            deps,
-            ctx=cast(Any, _CTX),
-            parsed_args=_parsed_args(
-                text_query="material adverse effect", text_match_mode="phrase"
-            ),
-        )
-
-        self.assertEqual(cast(dict[str, object], result)["results"], [])
-        self.assertEqual(query.all.call_count, 2)
-
     def test_result_cache_overflow_on_both_plans_is_a_client_error(self) -> None:
         query = _chained_query()
         query.all.side_effect = _fts_out_of_memory()
@@ -1399,7 +1450,7 @@ class FtsResultCacheLimitTests(unittest.TestCase):
         # Never a 500: the caller gets the same actionable message as a timeout.
         self.assertEqual(
             caught.exception.messages,
-            {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]},
+            {"text_query": [text_query_too_expensive_message("phrase")]},
         )
 
     def test_unrelated_database_errors_still_propagate(self) -> None:
@@ -1510,7 +1561,7 @@ class FulltextInterruptedTests(unittest.TestCase):
         self.assertEqual(query.all.call_count, 2)
 
     def test_188_in_every_plan_is_the_documented_422(self) -> None:
-        for mode in ("phrase", "all_terms"):
+        for mode in ("phrase", "all_terms", "any_terms"):
             with self.subTest(mode=mode):
                 reset_text_plan_cache()
                 query = _chained_query()
@@ -1524,7 +1575,7 @@ class FulltextInterruptedTests(unittest.TestCase):
                         ),
                     )
                 self.assertEqual(
-                    caught.exception.messages, {"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}
+                    caught.exception.messages, {"text_query": [text_query_too_expensive_message(mode)]}
                 )
 
     def test_188_in_the_count_keeps_the_page_and_its_fallback_total(self) -> None:
@@ -1584,32 +1635,6 @@ class PhraseTotalTests(unittest.TestCase):
         window = str(query.add_columns.call_args.args[0].compile(dialect=mysql.dialect()))
         self.assertEqual(window, "count(*) OVER ()")
 
-    def test_few_candidates_are_recounted_as_a_phrase(self) -> None:
-        query = _chained_query()
-        query.all.return_value = [{}] * 6
-        deps = _service_deps(query)
-        deps._cached_exact_query_count.side_effect = [1431, 838]
-
-        response = self._run(deps)
-
-        self.assertEqual(response["total_count"], 838)
-        self.assertEqual(response["count_metadata"]["planning_reliability"], "high")
-
-    def test_a_recount_that_times_out_leaves_the_requested_exact_count_open(self) -> None:
-        query = _chained_query()
-        query.all.return_value = [{}] * 6
-        deps = _service_deps(query)
-        deps._cached_exact_query_count.side_effect = [1431, _statement_timeout(), 1431]
-        for _ in range(2):  # the second page view does not repeat the recount
-            self.assertEqual(self._run(deps)["count_metadata"]["method"], "fulltext_candidate_count")
-        self.assertEqual(deps._cached_exact_query_count.call_count, 3)
-
-        deps._cached_exact_query_count.side_effect = None
-        deps._cached_exact_query_count.return_value = 838
-        response = self._run(deps, count_mode="exact")
-
-        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (838, False))
-
     def test_the_total_of_the_fulltext_plan_serves_the_other_pages(self) -> None:
         query, with_total = _chained_query(), _chained_query()
         query.add_columns.return_value = with_total
@@ -1628,17 +1653,117 @@ class PhraseTotalTests(unittest.TestCase):
                 self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (12, False))
         deps._cached_exact_query_count.assert_not_called()
 
-    def test_many_candidates_are_an_upper_bound_of_low_reliability(self) -> None:
+    def test_a_cut_automatic_count_does_not_refuse_a_requested_one(self) -> None:
+        query = _chained_query()
+        deps = _service_deps(query)
+        deps._cached_exact_query_count.side_effect = [_statement_timeout(), 838, 500]
+        for _ in range(2):  # the second view of the empty page does not count again
+            self.assertEqual(self._run(deps, page=40)["count_metadata"]["method"], "filtered_lower_bound")
+        response = self._run(deps, page=40, count_mode="exact")
+        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (838, False))
+
+    def test_a_page_in_date_order_gets_a_bound_without_a_count(self) -> None:
+        for mode in ("phrase", "all_terms", "any_terms"):
+            with self.subTest(mode=mode):
+                query = _chained_query()
+                query.all.return_value = [{}] * 6
+                deps = _service_deps(query)
+
+                response = self._run(deps, text_query="escrow fund", text_match_mode=mode)
+
+                deps._cached_exact_query_count.assert_not_called()
+                self.assertEqual((response["total_count"], response["has_next"]), (6, True))
+                self.assertTrue(response["total_count_is_approximate"])
+                self.assertEqual(response["count_metadata"]["method"], "filtered_lower_bound")
+                self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
+                self.assertIn("lower bound", " ".join(response["interpretation"]["notes"]))
+
+    def test_a_page_in_date_order_still_gets_a_requested_or_a_stored_total(self) -> None:
+        self.enterContext(patch("backend.services.search_counts.unverified_dump_request", return_value=False))
         query = _chained_query()
         query.all.return_value = [{}] * 6
         deps = _service_deps(query)
         deps._cached_exact_query_count.return_value = 21_455
+        response = self._run(deps, count_mode="exact")
+        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (21_455, False))
 
-        response = self._run(deps)
+        remember_exact_count(
+            build_search_count_cache_key("sections", _parsed_args(text_query="S&P 500")), 21_455
+        )
+        response = self._run(deps, page=2)
+        self.assertEqual((response["total_count"], response["total_count_is_approximate"]), (21_455, False))
 
-        deps._cached_exact_query_count.assert_called_once()
-        self.assertEqual(response["total_count"], 21_455)
-        self.assertTrue(response["total_count_is_approximate"])
-        self.assertEqual(response["count_metadata"]["method"], "fulltext_candidate_count")
-        self.assertEqual(response["count_metadata"]["planning_reliability"], "low")
-        self.assertIn("upper bound", " ".join(response["interpretation"]["notes"]))
+
+class WordSearchPlanTests(unittest.TestCase):
+    """A search for words, not a phrase, can also walk the sections by date."""
+
+    def setUp(self) -> None:
+        reset_text_plan_cache()
+        self.addCleanup(reset_text_plan_cache)
+
+    def _frequency(self, scalar: object, text_query: str = "escrow fund", mode: str = "phrase") -> tuple[str, MagicMock]:
+        query = _chained_query()
+        query.scalar.side_effect = [scalar]
+        db = MagicMock()
+        db.session.query.return_value = query
+        return word_frequency(
+            db, section_text_search=SectionTextSearch, text_query=text_query, match_mode=mode
+        ), db
+
+    def test_the_count_stops_at_the_limit_and_reads_only_the_text_table(self) -> None:
+        session = Session(create_engine("sqlite://"))
+        statements: list[Any] = []
+
+        def scalar(query: Any) -> int:
+            statements.append(query)
+            return 3
+
+        with patch.object(Query, "scalar", scalar):
+            frequency = word_frequency(
+                SimpleNamespace(session=session), section_text_search=SectionTextSearch,
+                text_query="seller's escrow", match_mode="all_terms",
+            )
+        self.assertEqual(frequency, FEW_CANDIDATES)
+        (query,) = statements
+        sql = " ".join(
+            str(query.statement.compile(dialect=mysql.dialect(), compile_kwargs={"literal_binds": True})).split()
+        )
+        self.assertRegex(
+            sql,
+            r"^SELECT count\(\*\) AS \w+ FROM \(SELECT 1 AS found FROM \S*section_text_search "
+            rf"WHERE MATCH \(\S+\) AGAINST \('\+seller \+escrow' IN BOOLEAN MODE\) LIMIT {_CANDIDATE_LIMIT + 1}\) AS",
+        )
+        self.assertEqual(query.get_execution_options()["max_statement_time"], _CANDIDATE_COUNT_SECONDS)
+
+    def test_the_result_is_few_many_or_too_many_and_is_kept(self) -> None:
+        for number, (scalar, expected) in enumerate((
+            (0, FEW_CANDIDATES), (_CANDIDATE_LIMIT, FEW_CANDIDATES), (_CANDIDATE_LIMIT + 1, MANY_CANDIDATES),
+            (_statement_timeout(), MANY_CANDIDATES), (_fts_interrupted(), MANY_CANDIDATES),
+            (_fts_out_of_memory(), TOO_MANY_CANDIDATES),
+        )):
+            with self.subTest(scalar=scalar):
+                frequency, db = self._frequency(scalar, f"escrow fund {number}00")
+                self.assertEqual(frequency, expected)
+                self.assertEqual(db.session.rollback.call_count, isinstance(scalar, Exception))
+                again, db = self._frequency(AssertionError("counted again"), f"escrow fund {number}00")
+                self.assertEqual(again, expected)
+                db.session.query.assert_not_called()
+
+    def test_another_database_error_is_not_an_answer(self) -> None:
+        with self.assertRaises(OperationalError):
+            _ = self._frequency(OperationalError("SELECT 1", {}, Exception(2013, "gone")))
+        self.assertEqual(self._frequency(5)[0], FEW_CANDIDATES)
+
+    def test_a_word_search_walks_by_date_only_for_an_automatic_total(self) -> None:
+        for args, walks in (
+            ({}, True), ({"sort_direction": "asc"}, True), ({"year": [2020]}, True),
+            ({"count_mode": "exact"}, False), ({"sort_by": "target"}, False),
+        ):
+            with self.subTest(args=args):
+                query = _chained_query()
+                _ = run_sections(
+                    _service_deps(query), ctx=cast(Any, _CTX),
+                    parsed_args=_parsed_args(text_query="escrow fund", text_match_mode="all_terms", **args),
+                )
+                predicates = [str(call.args[0].compile(dialect=mysql.dialect())) for call in query.filter.call_args_list]
+                self.assertEqual(sum("coalesce(MATCH" in predicate for predicate in predicates), walks)

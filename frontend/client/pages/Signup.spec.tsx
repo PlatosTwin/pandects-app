@@ -9,9 +9,11 @@ import { useAuth } from "@/hooks/use-auth";
 import { ApiError } from "@/lib/api/client";
 import * as authNext from "@/lib/auth-next";
 import { prewarmAuthBackend } from "@/lib/auth-wake";
+import { LEGAL_HISTORY } from "@/lib/legal-history";
 import AuthZitadelCallback from "./AuthZitadelCallback";
 import Login from "./Login";
 import ResetPassword from "./ResetPassword";
+import ResetPasswordConfirm from "./ResetPasswordConfirm";
 import Signup from "./Signup";
 import VerifyEmail from "./VerifyEmail";
 
@@ -21,13 +23,16 @@ const api = vi.hoisted(() => ({
   fetchMe: vi.fn(),
   fetchCaptchaSiteKey: vi.fn(),
   requestPasswordReset: vi.fn(),
+  confirmPasswordReset: vi.fn(),
   signupWithPassword: vi.fn(),
   finalizeZitadelWebsiteAuth: vi.fn(),
   fetchPendingLegalDocuments: vi.fn(),
   startZitadelGoogleWebsiteAuth: vi.fn(),
   loginWithPassword: vi.fn(),
+  resendEmailVerification: vi.fn(),
 }));
 vi.mock("@/lib/auth-api", () => api);
+vi.mock("@/lib/session-api", () => api);
 vi.mock("@/lib/auth-wake", () => ({
   prewarmAuthBackend: vi.fn(),
   isAuthWakeupError: () => false,
@@ -38,6 +43,7 @@ vi.mock("@/lib/auth-wake", () => ({
 const email = "visitor@example.com";
 const password = "test-password";
 const user = { id: "u1", email };
+const privacyVersion = LEGAL_HISTORY.privacy.versions.at(-1)!.version;
 const refresh = vi.fn(async () => undefined);
 
 function ReturnLocation() {
@@ -60,6 +66,7 @@ function renderPage(path: string) {
             <Route path="/auth/zitadel/callback" element={<AuthZitadelCallback />} />
             <Route path="/account" element={<div>Account overview</div>} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/reset-password/confirm" element={<ResetPasswordConfirm />} />
             <Route path="/login" element={<Login />} />
             <Route path="/favorites" element={<div>My favorites</div>} />
             <Route path="/search" element={<ReturnLocation />} />
@@ -75,6 +82,8 @@ function renderPage(path: string) {
 afterEach(() => {
   cleanup();
   window.history.replaceState(null, "", "/");
+  window.sessionStorage.clear();
+  window.localStorage.clear();
   document.querySelector('script[data-turnstile="true"]')?.remove();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -237,6 +246,8 @@ it.each(["login", "signup", "verify", "verify-legal", "callback", "callback-lega
     }
     const retry = await screen.findByRole("button", { name: "Retry session check" });
     expect(screen.getByRole("alert").textContent).toContain("confirm your session");
+    const step = screen.getByRole("heading", { name: "Finish signing in" });
+    expect(step.contains(document.activeElement)).toBe(true);
     expect(screen.queryByLabelText("Password")).toBeNull();
     expect(screen.queryByText("Account overview")).toBeNull();
     fireEvent.click(retry);
@@ -249,6 +260,21 @@ it.each(["login", "signup", "verify", "verify-legal", "callback", "callback-lega
     expect(api.finalizeZitadelWebsiteAuth).toHaveBeenCalledTimes(Number(needsTerms));
   },
 );
+
+it("keeps the focus in the page when a retried session check fails again", async () => {
+  refresh.mockRejectedValue(new Error("Unavailable"));
+  api.loginWithPassword.mockResolvedValue({ status: "authenticated", next_path: "/account", user });
+  renderPage("/login");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  const retry = await screen.findByRole("button", { name: "Retry session check" });
+  retry.focus();
+  fireEvent.click(retry);
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2));
+  await screen.findByRole("button", { name: "Retry session check" });
+  const step = screen.getByRole("heading", { name: "Finish signing in" });
+  expect(step.contains(document.activeElement)).toBe(true);
+});
 
 it("returns a declined session to a fresh sign-in form with the same destination", async () => {
   refresh.mockRejectedValueOnce(new ApiError({ status: 401, message: "Sign in required." }));
@@ -282,7 +308,7 @@ it("shows a signed-in person the changed terms once and then resumes the MCP aut
   const redirect = vi.spyOn(authNext, "navigateToNextPath").mockImplementation(() => {});
   api.fetchMe.mockResolvedValue({ user });
   api.fetchPendingLegalDocuments.mockResolvedValue({
-    documents: [{ document: "privacy", current_version: "2026-12-29", accepted_version: "2026-03-11" }],
+    documents: [{ document: "privacy", current_version: privacyVersion, accepted_version: "2026-03-11" }],
   });
   api.finalizeZitadelWebsiteAuth.mockResolvedValue({ status: "authenticated", next_path: next, user });
   render(
@@ -360,7 +386,7 @@ it.each([true, false])("names all documents and claims nothing when their list c
 it.each(["callback", "verify"])("names the changed document and keeps the step after a failed try (%s)", async (page) => {
   const legal = {
     status: "legal_required", next_path: "/favorites", user, legal_documents_changed: true,
-    legal_pending_documents: [{ document: "privacy", current_version: "2026-12-29", accepted_version: "2026-03-11" }],
+    legal_pending_documents: [{ document: "privacy", current_version: privacyVersion, accepted_version: "2026-03-11" }],
   };
   api.finalizeZitadelWebsiteAuth
     .mockRejectedValueOnce(new Error("Please try again."))
@@ -486,13 +512,58 @@ it("preserves the destination from sign-in through signup, terms and verificatio
     checked_at_ms: expect.any(Number), docs: ["tos", "privacy", "license"],
   });
   expect(refresh).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
   expect(screen.getByDisplayValue(email)).toBeTruthy();
   fillCredentials();
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByText("My favorites")).toBeTruthy();
   expect(api.loginWithPassword).toHaveBeenCalledWith({ email, password, next: "/favorites" });
   expect(refresh).toHaveBeenCalledOnce();
+});
+
+// The server gives a new account and an existing verified one the same answer, and the
+// owner of the verified one gets another email.
+it("claims no sent email after sign-up, and leads an existing account on", async () => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.signupWithPassword.mockResolvedValue({ status: "verification_required", next_path: "/favorites", user });
+  api.resendEmailVerification
+    .mockRejectedValueOnce(new ApiError({ status: 429, message: "Too many requests." }))
+    .mockResolvedValueOnce({ status: "verification_required", user: { email } });
+  renderPage("/signup?next=%2Ffavorites");
+  const submit = screen.getByRole<HTMLButtonElement>("button", { name: "Create account" });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fillCredentials();
+  fireEvent.click(submit);
+  await screen.findByText("Check your email");
+  expect(document.body.textContent).toContain(
+    `A new account for ${email} gets an email with a link. Open the link to verify your address.`,
+  );
+  const request = screen.getByRole("button", { name: "Request a new email" });
+  fireEvent.click(request);
+  expect(await screen.findByRole("heading", { name: "Could not send the email" })).toBeTruthy();
+  fireEvent.click(request);
+  expect(await screen.findByRole("button", { name: "New email requested" })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/\bsent\b/i);
+  const account = `email=${encodeURIComponent(email)}&next=%2Ffavorites`;
+  expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe(`/login?${account}`);
+  const reset = screen.getByRole("link", { name: "reset your password" });
+  expect(reset.getAttribute("href")).toBe(`/reset-password?${account}`);
+  fireEvent.click(reset);
+  expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe(email);
+  expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/login?next=%2Ffavorites");
+});
+
+it("keeps the request for a new email within reach when it fails after a sign-in", async () => {
+  api.loginWithPassword.mockRejectedValue(
+    new ApiError({ status: 400, message: "Verify your email before signing in." }),
+  );
+  api.resendEmailVerification.mockRejectedValue(new ApiError({ status: 429, message: "Too many requests." }));
+  renderPage("/login");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Resend verification email" }));
+  expect(await screen.findByRole("heading", { name: "Could not send the email" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Request a new email" })).toBeTruthy();
 });
 
 it.each([true, false])("returns from a new verification tab after closing signup (terms first %s)", async (termsFirst) => {
@@ -565,6 +636,61 @@ it.each(["/signup", "/reset-password"])("keeps %s blocked until settings load, t
   expect(api.fetchCaptchaSiteKey).toHaveBeenCalledTimes(2);
 });
 
+it("returns to the page or app request that a password reset started from", async () => {
+  const next = "/v1/auth/oauth/authorize?client_id=test&state=request";
+  async function requestReset(path: string) {
+    renderPage(path);
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: email } });
+    const button = screen.getByRole<HTMLButtonElement>("button", { name: "Send reset link" });
+    await waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    await screen.findByText("Check your email");
+    cleanup();
+  }
+  const signInHref = () => screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href");
+  // The emailed link opens in a new tab and does not name the destination.
+  const openEmail = () => renderPage("/reset-password/confirm?user_id=u1&code=once&org_id=test");
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.confirmPasswordReset.mockResolvedValue({ status: "updated" });
+
+  await requestReset(`/reset-password?next=${encodeURIComponent(next)}`);
+  openEmail();
+  expect(signInHref()).toBe(`/login?next=${encodeURIComponent(next)}`);
+  for (const label of ["New password", "Confirm password"]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value: password } });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Update password" }));
+  await screen.findByRole("heading", { name: "Password updated" });
+  expect(signInHref()).toBe(`/login?next=${encodeURIComponent(next)}`);
+  cleanup();
+
+  // It serves one reset, and only for one hour.
+  openEmail();
+  expect(signInHref()).toBe("/login");
+  cleanup();
+  await requestReset("/reset-password?next=%2Ffavorites");
+  await requestReset("/reset-password");
+  openEmail();
+  expect(signInHref()).toBe("/login");
+  cleanup();
+  await requestReset("/reset-password?next=%2Ffavorites");
+  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 61 * 60 * 1000);
+  openEmail();
+  expect(signInHref()).toBe("/login");
+});
+
+it("forgets where a password reset started from after a sign-in", async () => {
+  localStorage.setItem("pandects:reset-return", `${Date.now()} /favorites`);
+  api.loginWithPassword.mockResolvedValue({ status: "authenticated", next_path: "/favorites", user });
+  renderPage("/login?next=%2Ffavorites");
+  fillCredentials();
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+  cleanup();
+  renderPage("/reset-password/confirm?user_id=u1&code=once&org_id=test");
+  expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href")).toBe("/login");
+});
+
 it.each(["error", "load"])("replaces a failed CAPTCHA script after %s and ignores callbacks from a failed widget", async (event) => {
   api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: true, site_key: "test" });
   renderPage("/reset-password");
@@ -631,4 +757,183 @@ it("offers Google signup independently of CAPTCHA and rejects off-site return UR
   expect(await screen.findByText("Google unavailable.")).toBeTruthy();
   expect(api.startZitadelGoogleWebsiteAuth).toHaveBeenCalledWith("/account");
   expect(api.signupWithPassword).not.toHaveBeenCalled();
+});
+
+const changedTerms = {
+  status: "legal_required", next_path: "/favorites", legal_documents_changed: true, user,
+  legal_pending_documents: ["tos", "privacy", "license"].map((document) => ({
+    document, current_version: privacyVersion, accepted_version: "2025-12-21",
+  })),
+};
+const oauthNext = "/v1/auth/oauth/authorize?client_id=test&state=request";
+const termsExpired = () => new ApiError({
+  status: 400, code: "terms_prompt_expired", message: "This page expired. Please sign in again.",
+});
+
+async function pressContinue() {
+  fireEvent.click(await screen.findByRole("checkbox"));
+  const button = screen.getByRole("button", { name: "Continue" });
+  button.focus();
+  fireEvent.click(button);
+  return button;
+}
+
+it.each(["login", "callback", "verify"])(
+  "shows a failed terms step next to the button and keeps the focus there (%s)",
+  async (flow) => {
+    let fail!: (error: Error) => void;
+    api.finalizeZitadelWebsiteAuth.mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
+    api.loginWithPassword.mockResolvedValue(changedTerms);
+    api.completeZitadelWebsiteAuth.mockResolvedValue(changedTerms);
+    api.completeEmailVerification.mockResolvedValue(changedTerms);
+    if (flow === "callback") window.history.replaceState(null, "", "/auth/zitadel/callback?state=s1&id=i1&token=t1");
+    renderPage({
+      login: "/login", callback: "/auth/zitadel/callback", verify: "/verify-email?user_id=u1&code=123",
+    }[flow]!);
+    if (flow === "login") {
+      fillCredentials();
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    }
+    const button = await pressContinue();
+    // The button keeps the focus while the request runs, and ignores a second press.
+    expect(button.textContent).toBe("Finishing sign-in…");
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(button);
+    await act(async () => fail(new Error("Please try again.")));
+
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("Could not finish sign-in");
+    expect(alert.textContent).toContain("Please try again.");
+    expect(alert.nextElementSibling).toBe(button);
+    expect(document.activeElement).toBe(button);
+    expect(api.finalizeZitadelWebsiteAuth).toHaveBeenCalledOnce();
+  },
+);
+
+it("offers a signed-in person the terms again when an AI app's terms page is too old", async () => {
+  const redirect = vi.spyOn(authNext, "navigateToNextPath").mockImplementation(() => {});
+  api.fetchMe.mockResolvedValue({ user });
+  api.fetchPendingLegalDocuments.mockResolvedValue({ documents: changedTerms.legal_pending_documents });
+  api.finalizeZitadelWebsiteAuth.mockRejectedValue(termsExpired());
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <AuthProvider>
+        <MemoryRouter initialEntries={[`/login?next=${encodeURIComponent(oauthNext)}&terms=required`]}>
+          <Routes><Route path="/login" element={<Login />} /></Routes>
+        </MemoryRouter>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  await pressContinue();
+  expect(await screen.findByText("This page expired.")).toBeTruthy();
+  expect(new URL(screen.getByRole<HTMLAnchorElement>("link", { name: "Open the terms again" }).href).pathname)
+    .toBe("/v1/auth/oauth/authorize");
+  // Only the person's own press starts again, so two pages cannot send each other in circles.
+  expect(redirect).not.toHaveBeenCalled();
+  expect(screen.queryByLabelText("Password")).toBeNull();
+});
+
+it.each([
+  ["/login", "sign in", "Sign in"],
+  ["/signup", "create your account", "Create account"],
+])("returns from an expired terms step to the form of %s", async (path, again, submit) => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.loginWithPassword.mockResolvedValue(changedTerms);
+  api.signupWithPassword.mockResolvedValue(changedTerms);
+  api.finalizeZitadelWebsiteAuth.mockRejectedValue(termsExpired());
+  renderPage(`${path}?next=%2Ffavorites`);
+  fillCredentials();
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: submit });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
+  await pressContinue();
+
+  expect(await screen.findByText(`This page expired. Please ${again} again.`)).toBeTruthy();
+  expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe(email);
+  const passwordField = screen.getByLabelText<HTMLInputElement>("Password");
+  expect(passwordField.value).toBe("");
+  expect(document.activeElement).toBe(passwordField);
+  // The next terms page needs a new answer.
+  fireEvent.change(passwordField, { target: { value: password } });
+  const retry = screen.getByRole<HTMLButtonElement>("button", { name: submit });
+  await waitFor(() => expect(retry.disabled).toBe(false));
+  fireEvent.click(retry);
+  expect((await screen.findByRole("checkbox")).getAttribute("aria-checked")).toBe("false");
+});
+
+it.each(["callback", "verify"])("keeps the destination when the terms step of %s is too old", async (flow) => {
+  const legal = { ...changedTerms, next_path: oauthNext };
+  api.completeZitadelWebsiteAuth.mockResolvedValue(legal);
+  api.completeEmailVerification.mockResolvedValue(legal);
+  api.finalizeZitadelWebsiteAuth.mockRejectedValue(termsExpired());
+  window.history.replaceState(null, "", "/auth/zitadel/callback?state=s1&id=i1&token=t1");
+  renderPage(flow === "verify" ? "/verify-email?user_id=u1&code=123" : "/auth/zitadel/callback");
+  await pressContinue();
+  expect(await screen.findByText("This page expired. Please sign in again.")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Back to sign in" }).getAttribute("href"))
+    .toBe(`/login?next=${encodeURIComponent(oauthNext)}`);
+});
+
+it.each([
+  ["a cancel at Google", "?id=i1&error=access_denied&error_description=", "You canceled the sign-in."],
+  ["a reload", "", "Sign-in did not finish. Please try again."],
+  [
+    "a link with someone else's text",
+    "?error=server_error&error_description=Call%20this%20number",
+    "Sign-in did not finish. Please try again.",
+  ],
+  ["a link with an intent but no state", "?id=i1&token=t1", "Sign-in did not finish. Please try again."],
+  ["an old Google page", "?state=s1&id=i1&token=t1", "Sign-in did not finish. Please try again."],
+])("keeps the destination after %s", async (_case, search, message) => {
+  api.fetchCaptchaSiteKey.mockResolvedValue({ enabled: false });
+  api.startZitadelGoogleWebsiteAuth.mockReturnValue(new Promise(() => undefined));
+  api.startZitadelGoogleWebsiteAuth.mockResolvedValueOnce({ authorize_url: "#google" });
+  api.completeZitadelWebsiteAuth.mockRejectedValue(
+    new ApiError({ status: 400, code: "auth_failed", message: "Invalid authorization state." }),
+  );
+  renderPage(`/login?next=${encodeURIComponent(oauthNext)}`);
+  fireEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+  await waitFor(() => expect(window.location.hash).toBe("#google"));
+  cleanup();
+
+  window.history.replaceState(null, "", `/auth/zitadel/callback${search}`);
+  renderPage("/auth/zitadel/callback");
+  expect(await screen.findByText(message)).toBeTruthy();
+  if (search.startsWith("?state=s1")) {
+    expect(api.completeZitadelWebsiteAuth).toHaveBeenCalledWith({
+      intent_id: "i1", intent_token: "t1", state: "s1",
+    });
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Back to sign in" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Continue with Google" }));
+  expect(api.startZitadelGoogleWebsiteAuth).toHaveBeenLastCalledWith(oauthNext);
+});
+
+it.each([
+  ["login", changedTerms, "Updates to our terms"],
+  ["login", { ...changedTerms, legal_pending_documents: changedTerms.legal_pending_documents.slice(1, 2) }, "Privacy Policy update"],
+  ["login", { status: "legal_required", next_path: "/account", user }, "One more step"],
+  ["login", { status: "verification_required", next_path: "/account", user }, "Check your email"],
+  ["callback", changedTerms, "Updates to our terms"],
+  ["callback", { status: "legal_required", next_path: "/account", user }, "One more step"],
+  ["verify", changedTerms, "Updates to our terms"],
+])("moves the focus, and not the browser title, to the next step (%s, case %#)", async (flow, answer, title) => {
+  document.title = "Sign In | Pandects";
+  api.loginWithPassword.mockResolvedValue(answer);
+  api.completeZitadelWebsiteAuth.mockResolvedValue(answer);
+  api.completeEmailVerification.mockResolvedValue(answer);
+  if (flow === "callback") window.history.replaceState(null, "", "/auth/zitadel/callback?state=s1&id=i1&token=t1");
+  renderPage({
+    login: "/login", callback: "/auth/zitadel/callback", verify: "/verify-email?user_id=u1&code=123",
+  }[flow]!);
+  if (flow === "login") {
+    fillCredentials();
+    const button = screen.getByRole("button", { name: "Sign in" });
+    button.focus();
+    fireEvent.click(button);
+  }
+  const heading = await screen.findByRole("heading", { name: title });
+  expect(heading.contains(document.activeElement)).toBe(true);
+  // Analytics sends the browser title as the title of the page.
+  expect(document.title).toBe("Sign In | Pandects");
 });
