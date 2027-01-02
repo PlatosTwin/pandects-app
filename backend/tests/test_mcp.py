@@ -5482,6 +5482,19 @@ class McpTests(McpFixtureCase):
         self.assertTrue(payload["is_redacted"])
         self.assertIn("[REDACTED]", payload["xml"])
 
+    def test_get_agreement_serves_the_open_example_without_fulltext_scope(self):
+        with patch("backend.services.redaction.OPEN_AGREEMENT_UUIDS", frozenset({"a1"})):
+            for agreement_uuid, redacted in (("a1", False), ("a2", True)):
+                with self.subTest(agreement_uuid=agreement_uuid):
+                    res = self._call_tool(
+                        "get_agreement",
+                        {"agreement_uuid": agreement_uuid, "include_xml": True},
+                        scope="agreements:read",
+                    )
+                    payload = res.get_json()["result"]["structuredContent"]
+                    self.assertEqual(payload["is_redacted"], redacted)
+                    self.assertEqual("[REDACTED]" in payload["xml"], redacted)
+
     def test_public_article_hit_opens_the_same_text_in_rest_and_scoped_mcp(self):
         def set_xml(value: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:

@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-141 changes: 2 breaking, 61 notable, 78 minor.
+142 changes: 2 breaking, 61 notable, 79 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
 | API | 1 | 25 | 24 | 50 |
-| MCP | 1 | 25 | 38 | 64 |
+| MCP | 1 | 25 | 39 | 65 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -324,7 +324,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (78)
+### Minor (79)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -585,6 +585,10 @@ the MCP surface. Machine-readable version:
 - **MCP:** GET /mcp answers 405 instead of an event stream that closed at once.
 
   The server sends no messages on its own. The old stream ended after one empty event, so an idle client reconnected every second. It now gets 405 with "Allow: POST, DELETE" and stops asking. A request without a token still gets 401. Tool calls are unchanged.
+
+- **MCP:** MCP get_agreement returns the example agreement in full to every signed-in caller.
+
+  The agreement shown on the home page is open to everyone in the API. get_agreement still redacted it for a token without agreements:read_fulltext. Every other agreement still needs that permission for its full XML.
 
 - **Docs:** Clarify when the API returns the release hash.
 

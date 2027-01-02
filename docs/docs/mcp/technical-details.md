@@ -181,7 +181,7 @@ Without `sections`, `get_agreement_trends` returns `ownership`, and `omitted_sec
 
 ## Authentication
 
-MCP uses browser OAuth. [Sign in through your client](./setup.md) and let it manage the bearer token. Pandects REST API keys are separate. Full agreement XML requires `agreements:read_fulltext`. Check `xml_included` and `is_redacted` when requesting XML.
+MCP uses browser OAuth. [Sign in through your client](./setup.md) and let it manage the bearer token. Pandects REST API keys are separate. Full agreement XML requires `agreements:read_fulltext`, except that `get_agreement` returns the [example agreement](https://pandects.org/#example) from the home page in full. Check `xml_included` and `is_redacted` when requesting XML.
 
 ### OAuth discovery and Dynamic Client Registration
 

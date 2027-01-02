@@ -116,7 +116,7 @@ from backend.services.reference_labels import (
     split_sector_codes,
     with_sector_codes,
 )
-from backend.services.redaction import redact_agreement_xml
+from backend.services.redaction import is_open_agreement, redact_agreement_xml
 from backend.services.sections_service import SectionIndexUnavailable, run_sections
 from backend.services.snippets import quoted_snippet, text_match_patterns, text_match_snippet
 from backend.services.taxonomy_service import (
@@ -723,7 +723,7 @@ def _get_agreement(
     if include_xml:
         xml_content_obj = row_map.get("xml")
         xml_content = xml_content_obj if isinstance(xml_content_obj, str) else ""
-        if allow_fulltext:
+        if allow_fulltext or is_open_agreement(agreement_uuid):
             response["xml"] = xml_content
             response["is_redacted"] = False
         else:

@@ -109,6 +109,6 @@ Each tool declares its required scopes in `backend/mcp/tools/__init__.py`. The f
 - `sections:search`: section, snippet, taxonomy and reference-data tools
 - `agreements:read_fulltext`: unredacted XML from the agreement-fetch tools
 
-Without `agreements:read_fulltext`, agreement XML stays redacted.
+Without `agreements:read_fulltext`, agreement XML stays redacted. The exception is the home page example (`OPEN_AGREEMENT_UUIDS` in `services/redaction.py`), which `get_agreement` returns in full.
 
 A change to the tool surface needs an entry in `bulk/changelog/changelog.yml` (`changelog-guard.yml` checks it) and an update to `docs/docs/mcp/`.

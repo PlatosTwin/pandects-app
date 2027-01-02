@@ -1177,6 +1177,13 @@ unreleased:
     The server sends no messages on its own. The old stream ended after one empty event, so an idle
     client reconnected every second. It now gets 405 with "Allow: POST, DELETE" and stops asking. A
     request without a token still gets 401. Tool calls are unchanged.
+- type: mcp
+  severity: minor
+  summary: 'MCP get_agreement returns the example agreement in full to every signed-in caller.'
+  details: >
+    The agreement shown on the home page is open to everyone in the API. get_agreement still
+    redacted it for a token without agreements:read_fulltext. Every other agreement still needs
+    that permission for its full XML.
 
 releases:
 - version: '2026-12-26'
