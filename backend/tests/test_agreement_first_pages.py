@@ -303,6 +303,20 @@ class AgreementFirstPageTests(MainRoutesTestCase):
             body = self.client.get("/v1/sections?page_size=1").get_json()
         self.assertEqual((body["total_count"], body["total_count_is_approximate"]), (18, False))
 
+    def test_counts_of_an_older_release_do_not_answer_for_a_larger_page(self) -> None:
+        for path, service, counts in (
+            ("sections?deal_type=merger", "sections_service", {"b01": 1}),
+            ("tax-clauses?include_rep_warranty=true", "tax_clauses_service", {"b01": (1, 0)}),
+        ):
+            with self.subTest(path=path):
+                path = f"/v1/{path}&count_mode=exact&page_size=2"
+                keys = ("total_count", "total_agreement_count")
+                expected = self.client.get(path).get_json()
+                with patch(f"backend.services.{service}.known_release_counts", return_value=counts) as known:
+                    body = self.client.get(path).get_json()
+                known.assert_called()
+                self.assertEqual([body[key] for key in keys], [expected[key] for key in keys])
+
     def test_totals_follow_an_agreement_that_is_hidden_during_a_release(self) -> None:
         self._serve_release()
         paths = (

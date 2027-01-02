@@ -2987,6 +2987,10 @@ class McpTests(McpFixtureCase):
             with self.subTest(arguments=arguments):
                 self.assertEqual(counts(search(**arguments)), expected)
 
+        # The counts of an older release can miss clauses that the page shows.
+        with patch("backend.services.tax_clauses_service.known_release_counts", return_value={"a1": (1, 0)}):
+            self.assertEqual(counts(search(tax_standard_id=[], page_size=2)), (3, 2, None))
+
         with patch("backend.services.tax_clauses_service.budgeted_exact_count", return_value=None):
             slow = search(page_size=1)
         self.assertEqual(counts(slow), (3, None, 2))

@@ -667,8 +667,7 @@ def _section_total_count(
     if not has_next and (page == 1 or item_count > 0):
         return page_end, False, "query_count"
 
-    # A true total cannot be smaller than the matches this page shows.
-    if release_total is not None and (release_total >= page_end or item_count == 0):
+    if release_total is not None:
         return release_total, False, "query_count"
     if count_mode == "auto":
         cached_total = known_exact_count(count_cache_key)
@@ -890,6 +889,10 @@ def _select_section_page(
     if has_next or page > 1:
         release_total, release_agreements = _totals_from_release_counts(deps, queries, parsed_args)
     item_rows = page_rows[:page_size]
+    # A true total cannot be smaller than the matches this page shows. The counts are then
+    # from another release, and so is their number of agreements.
+    if release_total is not None and item_rows and release_total < offset + len(item_rows):
+        release_total = release_agreements = None
     matched_total = row_mapping_as_dict(item_rows[0]).get("matched_total") if item_rows else None
     if isinstance(matched_total, int):
         # Another sort order, or a page past the end, can come from a plan without it.

@@ -209,10 +209,11 @@ def _count_clauses(
         release_total, agreement_count = _totals_from_release_counts(
             deps, parsed_args, excluded, include_rep_warranty=include_rep_warranty
         )
-    # A true total cannot be smaller than the matches this page shows.
-    if release_total is not None and (
-        not item_count or release_total >= (page - 1) * page_size + item_count
-    ):
+    # A true total cannot be smaller than the matches this page shows. The counts are then
+    # from another release, and so is their number of agreements.
+    if release_total is not None and item_count and release_total < (page - 1) * page_size + item_count:
+        release_total = agreement_count = None
+    if release_total is not None:
         total, approximate, method = release_total, False, "query_count"
     else:
         total, approximate, method = budgeted_page_total(
