@@ -134,6 +134,49 @@ describe("range resets", () => {
   });
 });
 
+describe("deal value component", () => {
+  const shown = () => screen.getByRole("combobox", { name: "Deal value component" }).textContent;
+  const empty = createEmptySearchFilters();
+  const view = (filters: typeof empty) => <ValueRangeFilter filters={filters} onChange={vi.fn()} />;
+
+  it("shows a filter that a link or Back sets after mount", () => {
+    const { rerender } = render(view(empty));
+    expect(shown()).toContain("Total deal value");
+    rerender(view({ ...empty, transaction_price_cash: ["1B - 2B"] }));
+    expect(shown()).toContain("Cash value");
+    expect(screen.getByRole("combobox", { name: "Cash value from" }).textContent).toBe("$1B");
+  });
+
+  it("stays on the chosen component, also after its range is cleared", async () => {
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
+    onTestFinished(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"); });
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const choose = async (control: string, choice: string | RegExp) => {
+      fireEvent.keyDown(screen.getByRole("combobox", { name: control }), { key: "ArrowDown" });
+      fireEvent.click(await screen.findByRole("option", { name: choice }));
+    };
+    function Filters() {
+      const [filters, setFilters] = useState({ ...empty, transaction_price_cash: ["1B - 2B"] });
+      return <ValueRangeFilter filters={filters} onChange={(field, buckets) =>
+        setFilters((current) => ({ ...current, [field]: buckets }))} />;
+    }
+    render(<Filters />);
+    await choose("Deal value component", "Stock value");
+    expect(shown()).toContain("Stock value");
+    await choose("Deal value component", /^Cash value/);
+    await choose("Cash value from", "Min");
+    await choose("Cash value to", "Max");
+    expect(shown()).toContain("Cash value");
+    await choose("Deal value component", "Stock value");
+    await choose("Stock value to", "under $1B");
+    await choose("Deal value component", /^Cash value/);
+    await choose("Cash value to", "under $1B");
+    await choose("Cash value to", "Max");
+    // Stock now holds the only filter.
+    expect(shown()).toContain("Cash value");
+  });
+});
+
 describe("SearchSidebar", () => {
   function renderRail(overrides: Partial<SearchSidebarProps> = {}) {
     const props: SearchSidebarProps = {
