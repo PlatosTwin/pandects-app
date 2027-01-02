@@ -270,3 +270,18 @@ describe("favoritesExists", () => {
     ]);
   });
 });
+
+describe("bulkUpdateFavoriteTags", () => {
+  it("sends more tags than one request takes in parts and returns the last answer", async () => {
+    const { api } = await loadApi();
+    respond = () => ({ updated: sent.length });
+    const tags = Array.from({ length: 41 }, (_, i) => `t${i}`);
+
+    const answer = await api.bulkUpdateFavoriteTags(["f1"], tags, "add");
+
+    const parts = sent.map(({ body }) => (JSON.parse(body!) as { tag_ids: string[] }).tag_ids);
+    expect(parts.map((part) => part.length)).toEqual([20, 20, 1]);
+    expect(parts.flat()).toEqual(tags);
+    expect(answer).toEqual({ updated: 3 });
+  });
+});

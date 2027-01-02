@@ -107,16 +107,24 @@ export async function bulkCopyFavorites(
   );
 }
 
+// The server takes at most this many tags in one request.
+const TAGS_PER_REQUEST = 20;
+
 export async function bulkUpdateFavoriteTags(
   favoriteIds: string[],
   tagIds: string[],
   action: Schemas["FavoritesBulkTags"]["action"],
 ): Promise<Schemas["FavoritesBulkTagsResponse"]> {
-  return apiPost<Schemas["FavoritesBulkTagsResponse"]>("v1/me/favorites/bulk-tags", {
+  // Adding or removing a tag again does no harm, so a retry completes a partial change.
+  for (let start = 0; ; start += TAGS_PER_REQUEST) {
+    const response = await apiPost<Schemas["FavoritesBulkTagsResponse"]>("v1/me/favorites/bulk-tags", {
       favorite_ids: favoriteIds,
-      tag_ids: tagIds,
+      tag_ids: tagIds.slice(start, start + TAGS_PER_REQUEST),
       action,
     });
+    // Each answer lists all the tags of each favorite, so the last one is complete.
+    if (start + TAGS_PER_REQUEST >= tagIds.length) return response;
+  }
 }
 
 // Each UUID costs 39 characters of query string, and the API server rejects a

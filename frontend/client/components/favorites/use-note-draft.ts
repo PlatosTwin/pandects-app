@@ -15,11 +15,21 @@ export function updateNoteDraft(store: NoteDraftStore, id: string, next?: NoteDr
   store.listeners.forEach(notify => notify());
 }
 
+/** The server's reason when it refuses a text that is too long, or an account that is full. */
+export function refusalReason(error: unknown): string | undefined {
+  return isApiError(error) && (error.status === 400 || error.status === 409) ? error.serverMessage : undefined;
+}
+
 /** A failed save can still have reached the server, unless the server refused it. */
 export function noteAfterFailure(pending: NoteDraft, error: unknown, note: string | null): NoteDraft {
   const refused = isApiError(error) && error.status >= 400 && error.status < 500;
   const removed = isApiError(error) && error.status === 404;
-  return { ...pending, sent: refused ? pending.sent : note, status: removed ? "removed" : "failed" };
+  return {
+    ...pending,
+    sent: refused ? pending.sent : note,
+    status: removed ? "removed" : "failed",
+    message: refusalReason(error),
+  };
 }
 
 /** One entry for each mounted editor. It shows by itself why its note is not saved. */

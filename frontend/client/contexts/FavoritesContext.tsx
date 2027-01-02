@@ -54,6 +54,8 @@ export interface NoteDraft {
    * "removed": the favorite no longer exists, so no save can work.
    */
   status: "editing" | "saving" | "failed" | "conflict" | "removed";
+  /** Why the server refused the last save. */
+  message?: string;
 }
 
 export interface NoteDraftStore {
