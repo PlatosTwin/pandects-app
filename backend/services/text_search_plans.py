@@ -8,10 +8,11 @@ decide when a plan is exhausted.
 from __future__ import annotations
 
 import time
+from collections.abc import Callable
 from typing import Any, cast
 
 from marshmallow import ValidationError
-from sqlalchemy import and_
+from sqlalchemy import and_, func, literal_column
 from sqlalchemy.dialects.mysql import match as mysql_match
 from sqlalchemy.exc import DatabaseError, SQLAlchemyError
 from sqlalchemy.sql.elements import ColumnElement
@@ -63,9 +64,11 @@ _FTS_RESULT_CACHE_ERROR_CODE = 128
 # date-ordered plan walks latest_sections_search in sort order and applies the
 # phrase REGEXP per row, so it stops early exactly when the phrase is common and
 # degrades when it is rare. Neither wins everywhere and the candidate count that
-# would let us choose up front costs more than the query it optimizes, so the
-# first request for a filter signature races them: try one under a short budget,
-# fall back to the other, then remember the winner for subsequent pages.
+# would let us choose up front can cost more than the query it optimizes. So the
+# first request for a filter signature counts candidates only up to a limit (see
+# word_frequency). With few, it uses the FULLTEXT plan. With more, it races the two:
+# try one under a short budget, fall back to the other, then remember the winner for
+# subsequent pages.
 TEXT_PLAN_FULLTEXT = "fulltext_candidates"
 TEXT_PLAN_DATE_SCAN = "date_ordered_scan"
 # The date-ordered plan wins fast and loses slowly: when it suits the phrase it
@@ -80,6 +83,7 @@ _TEXT_PLAN_SHORT_ATTEMPT_SECONDS = 2
 # under the full text budget: the request still holds a FULLTEXT slot. For the
 # same reason, all tries for one page end within the time of a short and a full one.
 _TEXT_PLAN_COLD_RETRY_SECONDS = 8
+# The count of candidates before the race takes its time from the full one.
 _TEXT_PLAN_RACE_SECONDS = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + TEXT_SEARCH_MAX_STATEMENT_SECONDS
 # What this budget really buys is latency, not safety: innodb_ft_result_cache_limit
 # already stops the phrases that threaten the server. Production measured 16.5s
@@ -89,12 +93,28 @@ _TEXT_PLAN_RACE_SECONDS = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + TEXT_SEARCH_MAX_STA
 # waits 17s for, so fail over quickly; phrases the host can still count in time
 # keep their exact total, and the count cache means it is paid once.
 _COUNT_BUDGET_SECONDS = 4
+# InnoDB finds the matches of MATCH in the index in well under a second, even for
+# common words. The slow part comes after it: one random read of a wide row for each
+# match. At about 1,000 reads a second, a count of more than some 3,000 sections ran
+# out of its 4 seconds. A count with a limit in a derived table stops those reads, so
+# it costs about a second for any words. A search with more candidates than the limit
+# gets no automatic total if the date-ordered plan served its page.
+_CANDIDATE_LIMIT = 1000
+_CANDIDATE_COUNT_SECONDS = 2
+FEW_CANDIDATES = "few"
+MANY_CANDIDATES = "many"
+# The words outgrow innodb_ft_result_cache_limit, so no query with MATCH can serve them.
+TOO_MANY_CANDIDATES = "too_many"
 _TEXT_PLAN_CACHE_TTL_SECONDS = 900.0
 _TEXT_PLAN_CACHE_MAX_KEYS = 512
 # Long enough to page through one search, short enough that one slow moment does
 # not hide a total that the server can count a little later.
 _COUNT_FAILURE_TTL_SECONDS = 120.0
 _text_plan_cache: TtlStore[str, str] = TtlStore(
+    ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
+)
+# How common the words of a search are. Filters, sort order and page do not change it.
+_word_frequencies: TtlStore[str, str] = TtlStore(
     ttl_seconds=_TEXT_PLAN_CACHE_TTL_SECONDS, max_keys=_TEXT_PLAN_CACHE_MAX_KEYS
 )
 # Counts that already blew the budget once. Re-running them on every page of the
@@ -142,6 +162,7 @@ def _remember_text_plan(cache_key: str | None, plan: str) -> None:
 def reset_text_plan_cache() -> None:
     """Drop every remembered plan choice. Test seam; not used at runtime."""
     _text_plan_cache.clear()
+    _word_frequencies.clear()
     _count_unaffordable.clear()
 
 
@@ -236,6 +257,19 @@ def build_section_text_match_expression(
     )
 
 
+def _build_section_text_index_expression(
+    normalized_text_column: object, *, text_query: str, match_mode: str
+) -> ColumnElement[bool]:
+    return cast(
+        ColumnElement[bool],
+        mysql_match(
+            cast(Any, normalized_text_column),
+            against=compile_boolean_text_query(text_query, match_mode),
+            in_boolean_mode=True,
+        ),
+    )
+
+
 def build_section_text_candidate_expression(
     normalized_text_column: object,
     *,
@@ -243,13 +277,8 @@ def build_section_text_candidate_expression(
     match_mode: str,
 ) -> ColumnElement[bool]:
     """Build the shared result and count predicate. Only phrases need a further filter."""
-    candidate = cast(
-        ColumnElement[bool],
-        mysql_match(
-            cast(Any, normalized_text_column),
-            against=compile_boolean_text_query(text_query, match_mode),
-            in_boolean_mode=True,
-        ),
+    candidate = _build_section_text_index_expression(
+        normalized_text_column, text_query=text_query, match_mode=match_mode
     )
     if match_mode == "phrase":
         return candidate
@@ -280,6 +309,47 @@ def apply_section_text_join(
         section_text_search=section_text_search,
         text_query=text_query,
     )
+
+
+def word_frequency(
+    db: Any, *, section_text_search: Any, text_query: str, match_mode: str
+) -> str:
+    """How many sections hold the words: few, many, or too many for the index.
+
+    It reads the text table alone, without the filters of the search. Behind a
+    selective filter the limit would not stop the reads.
+    """
+    cache_key = compile_boolean_text_query(text_query, match_mode)
+    known = _word_frequencies.get(cache_key)
+    if known is not None:
+        return known
+    candidates = (
+        db.session.query(literal_column("1").label("found"))
+        .select_from(section_text_search)
+        .filter(
+            _build_section_text_index_expression(
+                section_text_search.normalized_text, text_query=text_query, match_mode=match_mode
+            )
+        )
+        .limit(_CANDIDATE_LIMIT + 1)
+        .subquery("candidate_sample")
+    )
+    try:
+        counted = cast(
+            int,
+            db.session.query(func.count())
+            .select_from(candidates)
+            .execution_options(max_statement_time=_CANDIDATE_COUNT_SECONDS)
+            .scalar(),
+        )
+        frequency = FEW_CANDIDATES if counted <= _CANDIDATE_LIMIT else MANY_CANDIDATES
+    except DatabaseError as exc:
+        if not is_text_plan_exhausted_error(exc):
+            raise
+        db.session.rollback()
+        frequency = TOO_MANY_CANDIDATES if is_fts_result_cache_error(exc) else MANY_CANDIDATES
+    _word_frequencies.set(cache_key, frequency)
+    return frequency
 
 
 def budgeted_exact_count(
@@ -322,22 +392,28 @@ def budgeted_page_total(
     page_size: int,
     item_count: int,
     has_next: bool,
+    known_only: bool = False,
 ) -> tuple[int, bool, str]:
     """Return a search's total, whether it is approximate, and its count method.
 
     ``fresh`` counts again even if the total is cached. A count that does not fit
     the budget gives a lower bound, so that it never fails the page it belongs to.
+    With ``known_only``, a page with more after it uses a cached total or the bound.
     """
     page_end = (page - 1) * page_size + item_count
     if not has_next and (page == 1 or item_count > 0):
         # The result set ends on this page, so its size is known exactly.
         return page_end, False, "query_count"
-    counted = budgeted_exact_count(
-        db,
-        cached_exact_query_count=cached_exact_query_count,
-        query=query,
-        cache_key=None if fresh else cache_key,
-        failure_key=cache_key,
+    counted = (
+        known_exact_count(cache_key)
+        if known_only and has_next
+        else budgeted_exact_count(
+            db,
+            cached_exact_query_count=cached_exact_query_count,
+            query=query,
+            cache_key=None if fresh else cache_key,
+            failure_key=cache_key,
+        )
     )
     if counted is not None:
         return counted, False, "query_count"
@@ -354,48 +430,71 @@ def fetch_with_text_plan_race(
     offset: int,
     limit: int,
     filtered_terms: bool = False,
+    frequency: Callable[[], str] | None = None,
+    short_scan: bool = False,
 ) -> tuple[list[object], Any]:
     """Serve a text page under whichever plan can actually run it.
 
-    The alternate plan scans in sort order for phrases. For a term search
-    within a clause family, it probes the text of filtered sections instead.
-    Both plans select the same IDs in the same order.
+    The alternate plan scans in sort order. For a term search within a clause
+    family, it probes the text of filtered sections instead. Both plans select
+    the same IDs in the same order. ``frequency`` (see ``word_frequency``) says
+    which plan to start with when no winner is remembered.
+
+    ``short_scan`` keeps the first try of the date-ordered plan short even if it
+    is the remembered winner. Each later page makes that plan read further, but
+    costs the FULLTEXT plan about the same.
     """
     # Keep the window count under the count budget, even if it previously
     # won. The original page-only FULLTEXT query always gets its full budget.
     if filtered_terms:
         date_scan_query = date_scan_query.execution_options(max_statement_time=_COUNT_BUDGET_SECONDS)
+    started = time.monotonic()
     remembered = _remembered_text_plan(cache_key)
+    known = None if remembered is not None or frequency is None else frequency()
+    count_seconds = time.monotonic() - started
+    first_choice = TEXT_PLAN_FULLTEXT if known == FEW_CANDIDATES else remembered
     ordered_plans: list[tuple[str, Any]] = [
         (TEXT_PLAN_DATE_SCAN, date_scan_query),
         (TEXT_PLAN_FULLTEXT, fulltext_query),
     ]
-    if remembered == TEXT_PLAN_FULLTEXT:
+    if first_choice == TEXT_PLAN_FULLTEXT:
         ordered_plans.reverse()
     (first_plan, first_query), (second_plan, second_query) = ordered_plans
 
     # A deeper page can exhaust the previous winner.
     # Keep one full budget and one short budget across both attempts.
-    started = time.monotonic()
     first_attempt = first_query
-    if not filtered_terms and remembered is None:
-        first_attempt = first_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
+    short_first = not filtered_terms and (
+        first_choice is None or (short_scan and first_choice == TEXT_PLAN_DATE_SCAN)
+    )
+    if short_first:
+        # Words that overflow the index leave only the date-ordered plan, so it gets
+        # the time of its short try and its retry at once.
+        seconds = _TEXT_PLAN_SHORT_ATTEMPT_SECONDS + (
+            _TEXT_PLAN_COLD_RETRY_SECONDS if known == TOO_MANY_CANDIDATES else 0
+        )
+        first_attempt = first_query.execution_options(max_statement_time=seconds)
     try:
         rows = cast(list[object], first_attempt.offset(offset).limit(limit).all())
     except DatabaseError as exc:
-        if not is_text_plan_exhausted_error(exc):
+        if not is_text_plan_exhausted_error(exc) or known == TOO_MANY_CANDIDATES:
             raise
         # The abort leaves the session unusable; the fallback needs a clean one.
         db.session.rollback()
-        first_cut_short = not filtered_terms and remembered is None and is_statement_timeout_error(exc)
+        first_cut_short = short_first and is_statement_timeout_error(exc)
     else:
         if remembered is None:
             _remember_text_plan(cache_key, first_plan)
         return rows, first_query
 
     second_attempt = second_query
-    if not filtered_terms and remembered is not None:
+    if not filtered_terms and first_choice is not None and not short_first:
         second_attempt = second_query.execution_options(max_statement_time=_TEXT_PLAN_SHORT_ATTEMPT_SECONDS)
+    elif known is not None:
+        # The count of candidates takes its time from this try, not from the slot.
+        second_attempt = second_query.execution_options(
+            max_statement_time=round(TEXT_SEARCH_MAX_STATEMENT_SECONDS - count_seconds, 1)
+        )
     try:
         rows = cast(list[object], second_attempt.offset(offset).limit(limit).all())
     except DatabaseError as exc:

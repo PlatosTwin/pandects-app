@@ -11,13 +11,13 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-140 changes: 2 breaking, 61 notable, 77 minor.
+141 changes: 2 breaking, 62 notable, 77 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
-| API | 1 | 25 | 24 | 50 |
+| API | 1 | 26 | 24 | 51 |
 | MCP | 1 | 25 | 37 | 63 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (61)
+### Notable (62)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -177,6 +177,12 @@ the MCP surface. Machine-readable version:
 - **API:** The tax clauses of one agreement come in document order.
 
   GET /v1/agreements/{agreement_uuid}/tax-clauses and the MCP get_agreement_tax_clauses sorted the sections by their ID, so a client read them out of order. They now follow the document, as the section outline does. The clauses themselves are unchanged.
+
+- **API:** First-time keyword searches are faster, and searches for common words no longer get an automatic total.
+
+  This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool search_sections with text_query and the default count_mode=auto. If more than about 1,000 sections contain the words, total_count can be a lower bound (filtered_lower_bound), where some of these searches used to wait for an exact total or for an upper bound (fulltext_candidate_count). Rarer words still get an exact total. Use count_mode=exact to request a count. The results and their order are unchanged.
+
+  A search for common words with text_match_mode=all_terms or any_terms on /v1/sections, sorted by year, can now return results where it used to time out with a 422.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
