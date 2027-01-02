@@ -45,8 +45,10 @@ unreleased:
   details: >
     When both had text outside their numbered sections, only the text of the last one was in
     section search and in the sections table. Now each has its own section_uuid: the first
-    keeps the old ID and a later one gets a new ID. The fix reaches an agreement the next time
-    its XML is rebuilt. No other section_uuid changes.
+    keeps the old ID and a later one gets a new ID. So the old ID now returns the text of the
+    first article, where it returned the text of the last one before. Taxonomy labels stay with
+    the text they describe. The fix reaches an agreement the next time its XML is rebuilt. No
+    other section_uuid changes.
 - type: docs
   severity: minor
   summary: 'Clarify when the API returns the release hash.'

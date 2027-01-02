@@ -624,7 +624,7 @@ the MCP surface. Machine-readable version:
 
 - **Pipeline:** Two articles with the same heading in one agreement no longer share a section ID.
 
-  When both had text outside their numbered sections, only the text of the last one was in section search and in the sections table. Now each has its own section_uuid: the first keeps the old ID and a later one gets a new ID. The fix reaches an agreement the next time its XML is rebuilt. No other section_uuid changes.
+  When both had text outside their numbered sections, only the text of the last one was in section search and in the sections table. Now each has its own section_uuid: the first keeps the old ID and a later one gets a new ID. So the old ID now returns the text of the first article, where it returned the text of the last one before. Taxonomy labels stay with the text they describe. The fix reaches an agreement the next time its XML is rebuilt. No other section_uuid changes.
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 
