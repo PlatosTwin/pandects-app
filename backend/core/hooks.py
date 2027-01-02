@@ -6,7 +6,7 @@ from collections.abc import Callable
 from flask import Flask, Response, abort, g, request
 
 from backend.core.rate_limit import answer_cors_preflight
-from backend.core.request_body import read_request_body
+from backend.core.request_body import limit_slow_sends, read_request_body
 from backend.core.runtime_utils import constant_time_equal
 
 
@@ -89,3 +89,4 @@ def register_request_hooks(
     _after_req_usage: object = target_app.after_request(record_api_key_usage)
     _after_req_headers: object = target_app.after_request(set_security_headers)
     _after_req_dump: object = target_app.after_request(attach_dump_version_header)
+    limit_slow_sends(target_app)
