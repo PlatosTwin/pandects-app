@@ -9,6 +9,7 @@ from backend.mcp.tools.constants import (
     _STRUCTURED_FILTER_ARRAY_FIELDS,
     _TRANSACTION_PRICE_BUCKET_OPTIONS,
 )
+from backend.schemas.sections import PRICE_RANGE_DESCRIPTION
 
 _FieldOverrides = Mapping[str, Mapping[str, object]]
 
@@ -262,9 +263,12 @@ def _structured_filter_properties(*, include_cursor: bool = False, include_xml: 
             # label outside the set, naming the valid ones.
             properties[field_name] = _enum_array_schema(
                 _TRANSACTION_PRICE_BUCKET_OPTIONS,
-                description="Transaction-price bucket filters.",
+                description=PRICE_RANGE_DESCRIPTION,
                 examples=[["100M - 250M", "250M - 500M"]],
             )
+        elif field_name.startswith("transaction_price_"):
+            # The REST description also says how to write the value in a URL.
+            properties[field_name] = {**_array_schema_for_filter(field_name), "description": PRICE_RANGE_DESCRIPTION}
         elif field_name in {"target_pe", "acquirer_pe"}:
             properties[field_name] = _enum_array_schema(
                 ("true", "false"),

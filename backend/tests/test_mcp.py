@@ -4975,6 +4975,21 @@ class McpTests(McpFixtureCase):
         tools = _normalized_tools_snapshot(res.get_json()["result"]["tools"])
         _assert_matches_snapshot(self, "mcp_tools_list_snapshot.json", tools)
 
+    def test_server_capabilities_explain_price_filters_without_url_advice(self):
+        res = self._call_tool("get_server_capabilities", {"sections": ["tools"]})
+        prices = {
+            (tool["name"], name): schema["description"]
+            for tool in res.get_json()["result"]["structuredContent"]["tools"]
+            for name, schema in tool["input_schema"]["properties"].items()
+            if name.startswith("transaction_price_")
+        }
+        self.assertEqual(len(prices), 24)
+        for key, description in prices.items():
+            with self.subTest(parameter=key):
+                self.assertIn("US dollars", description)
+                self.assertNotIn("%2B", description)
+                self.assertNotIn("Repeat the parameter", description)
+
     def test_server_capabilities_snapshot(self):
         res = self._call_tool("get_server_capabilities", {"sections": ["server", "auth_help", "tool_index", "field_inventory", "concept_notes", "tool_limitations", "workflows", "tools"]})
         self.assertEqual(res.status_code, 200)

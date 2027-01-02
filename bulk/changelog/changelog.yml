@@ -1246,8 +1246,8 @@ unreleased:
   summary: 'The API reference explains the price ranges, and errors for misspelled parameters are clearer.'
   details: >
     Each transaction_price_* filter now says that its ranges are in US dollars and include only their
-    lower bound. The 422 for a name such as textQuery no longer tells you to remove brackets that the
-    request does not have.
+    lower bound. The full tool records of MCP get_server_capabilities say the same. The 422 for a name
+    such as textQuery no longer tells you to remove brackets that the request does not have.
 - type: mcp
   severity: minor
   summary: 'MCP get_section_snippet can return a whole definition from a long section.'

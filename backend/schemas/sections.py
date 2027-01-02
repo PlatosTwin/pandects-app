@@ -206,6 +206,12 @@ def pe_filter_list_field(side: DealSide) -> fields.List[str]:
     )
 
 
+PRICE_RANGE_DESCRIPTION = (
+    "Price ranges in US dollars. Each range includes its lower bound and excludes its upper "
+    "bound, so a deal of exactly 100M is in `100M - 250M`."
+)
+
+
 def price_bucket_list_field() -> fields.List[str]:
     """A price-range filter: repeatable, each value one of `TRANSACTION_PRICE_BUCKETS`.
 
@@ -221,9 +227,8 @@ def price_bucket_list_field() -> fields.List[str]:
         load_default=[],
         metadata={
             "description": (
-                "Price ranges in US dollars. Each range includes its lower bound and excludes its upper "
-                "bound, so a deal of exactly 100M is in `100M - 250M`. Repeat the parameter to match any "
-                "of several ranges. In a hand-written URL, write `20B+` as `20B%2B`."
+                f"{PRICE_RANGE_DESCRIPTION} Repeat the parameter to match any of several ranges. "
+                "In a hand-written URL, write `20B+` as `20B%2B`."
             ),
         },
     )
