@@ -37,7 +37,6 @@ from backend.mcp.routes.helpers import (
     _render_prompt,
     _request_id_from_json_body,
     _resource_definitions,
-    _sse_retry_probe_response,
     _stream_tool_call_response,
     _tool_call_result,
 )
@@ -301,7 +300,14 @@ def register_mcp_routes(target_app: Flask, *, deps: McpDeps) -> Blueprint:
         except McpAuthError as exc:
             return _auth_error_response(exc, request_id=None)
 
-        return _sse_retry_probe_response()
+        # There is no server-initiated stream. A 405 stops clients from reconnecting.
+        response = json_error(
+            405,
+            error=error_code_for_status(405),
+            message="This server has no event stream. Send requests with POST /mcp.",
+            headers={"Allow": "POST, DELETE"},
+        )
+        return _apply_protocol_headers(response)
 
     return mcp_blp
 

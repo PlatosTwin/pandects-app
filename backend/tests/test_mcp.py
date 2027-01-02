@@ -1074,7 +1074,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(payload["error"]["data"]["reason"], "missing_token")
         self.assertEqual(payload["error"]["data"]["action"], "login")
 
-    def test_mcp_sse_probe_returns_stream_for_authenticated_clients(self):
+    def test_mcp_get_is_method_not_allowed_for_authenticated_clients(self):
         client = self.app.test_client()
         res = client.get(
             "/mcp",
@@ -1083,13 +1083,10 @@ class McpTests(McpFixtureCase):
                 "Accept": "text/event-stream",
             },
         )
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.headers["Cache-Control"], "no-store")
-        self.assertIn("text/event-stream", res.headers["Content-Type"])
-        body = res.get_data(as_text=True)
-        self.assertIn("id: ", body)
-        self.assertIn("retry: 1000", body)
-        self.assertIn("data:", body)
+        self.assertEqual(res.status_code, 405)
+        self.assertEqual(res.headers["Allow"], "POST, DELETE")
+        self.assertIn("MCP-Protocol-Version", res.headers)
+        self.assertNotIn("text/event-stream", res.headers["Content-Type"])
 
     def test_initialize_and_tools_list(self):
         client = self.app.test_client()
@@ -2306,7 +2303,7 @@ class McpTests(McpFixtureCase):
         self.assertIn("the start of any word", unknown[0])
 
     def test_a_query_that_matches_many_names_says_so(self):
-        from backend.mcp.tools.shared import company_query_note
+        from backend.mcp.tools.payloads import company_query_note
 
         self.assertNotIn("longer query", company_query_note("Kroger", name_count=100, total_count=120))
         self.assertIn("longer query", company_query_note("S", name_count=101, total_count=120))
@@ -3074,6 +3071,21 @@ class McpTests(McpFixtureCase):
         self.assertEqual(section_payload["total_count"], 1)
         self.assertEqual(section_payload["clauses"][0]["clause_uuid"], "clause-a1-2")
 
+    def test_a_sub_sector_without_a_sector_fails_the_naics_catalog_as_in_rest(self):
+        def _run(statement: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(statement))
+
+        self.addCleanup(_run, "DELETE FROM naics_sub_sectors WHERE sub_sector_code = 991")
+        _run(
+            "INSERT INTO naics_sub_sectors (sub_sector_desc, sub_sector_code, sector_code) "
+            "VALUES ('Orphan', 991, 99)"
+        )
+
+        res = self._call_tool("get_naics_catalog", {})
+
+        self.assertEqual(res.get_json()["error"]["code"], -32603)
+
     def test_rest_and_mcp_combine_industry_codes_with_the_same_name(self):
         from backend.services.taxonomy_service import clear_reference_caches
 
@@ -3168,7 +3180,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(paired_filter["not_applied_to"], ["industries.pairings"])
 
     def test_industry_label_and_year_range_helpers(self):
-        from backend.mcp.tools.shared import _decorate_industry_labels, _year_in_range
+        from backend.mcp.tools.payloads import _decorate_industry_labels, _year_in_range
 
         payload: dict[str, object] = {"target_industry": "334", "acquirer_industry": "999"}
         _decorate_industry_labels(payload, label_by_code={"334": "Computer Manufacturing"})
@@ -3298,7 +3310,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(snippet_payload["matched_terms"], ["disproportionate effects"])
 
     def test_monetary_extraction_does_not_absorb_surrounding_prose(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
 
         def _extract_monetary_values(text: str) -> list[str]:
             values, _ = _extract_monetary_values_with_truncation(text)
@@ -3333,7 +3345,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(_extract_monetary_values("5 million dollars"), ["5 million dollars"])
 
     def test_monetary_extraction_keeps_currencies_and_scales_before_deduplication(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
 
         values, truncated = _extract_monetary_values_with_truncation(
             "C$5 million or US$5 million, plus C$5 million and a $1.25mn fee. "
@@ -3351,7 +3363,7 @@ class McpTests(McpFixtureCase):
         )
 
     def test_monetary_extraction_preserves_decimals_without_a_leading_zero(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
 
         values, truncated = _extract_monetary_values_with_truncation(
             "Par value $.01 per share. US $.50 million dollars plus .25 million dollars. "
@@ -3361,7 +3373,7 @@ class McpTests(McpFixtureCase):
         self.assertFalse(truncated)
 
     def test_monetary_extraction_keeps_grouped_amounts_across_line_breaks(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
         from backend.services.snippets import extract_text_from_xml
 
         source = extract_text_from_xml(
@@ -3387,7 +3399,7 @@ class McpTests(McpFixtureCase):
         )
 
     def test_monetary_extraction_separates_grouped_quantities_and_dates(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for quantity in (
             "100,000 shares", "250,000,000 warrants", "125,000.50 units", "120 days",
@@ -3406,7 +3418,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(amounts("Pay $1250 and $2, 345,678.90."), (["$1250", "$2, 345,678.90"], False))
 
     def test_money_groups_end_before_a_percentage_or_an_independent_quantity(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for other in (
             "100%", "100.00 %", "100 percent", "100 per cent", "100 percentage points",
@@ -3421,7 +3433,7 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(amounts(f"{cash} in cash and shares."), ([cash], False))
 
     def test_money_groups_before_adverbs_and_separate_dollar_amounts(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for text_value, expected in (
             ("In excess of $1, 500,000 individually or in the aggregate", ["$1, 500,000"]),
@@ -3465,7 +3477,7 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(amounts(text_value), (expected, False))
 
     def test_a_range_with_one_scale_is_one_amount(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for text_value, expected in (
             ("A cap of $20–30 million in total", ["$20–30 million"]),
@@ -3482,7 +3494,7 @@ class McpTests(McpFixtureCase):
                 self.assertEqual(amounts(text_value), (expected, False))
 
     def test_cash_and_equity_lists_do_not_depend_on_exact_modifier_phrasing(self):
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation as amounts
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation as amounts
 
         for cash in ("$50", "$1,000", "CAD $250,000", "$2, 000,000"):
             for quantity in ("100", "125,000", "150 million"):
@@ -3662,8 +3674,8 @@ class McpTests(McpFixtureCase):
         ):
             with (
                 self.subTest(arguments=arguments),
-                patch("backend.mcp.tools.handlers.run_sections", return_value=self._text_search_service_response()),
-                patch("backend.mcp.tools.handlers.label_quotes") as quotes,
+                patch("backend.mcp.tools.handlers.sections.run_sections", return_value=self._text_search_service_response()),
+                patch("backend.mcp.tools.handlers.sections.label_quotes") as quotes,
             ):
                 rows, _ = search({"standard_id": ["2.1.1"], "text_match_mode": "phrase", **arguments})
                 self.assertEqual([row["matched_terms"] for row in rows.values()], [expected])
@@ -3686,7 +3698,7 @@ class McpTests(McpFixtureCase):
 
     def test_search_sections_text_query_focuses_snippet_and_preserves_exact_agreement_count(self):
         service_response = self._text_search_service_response()
-        with patch("backend.mcp.tools.handlers.run_sections", return_value=service_response) as run_search:
+        with patch("backend.mcp.tools.handlers.sections.run_sections", return_value=service_response) as run_search:
             res = self._call_tool(
                 "search_sections",
                 {
@@ -3720,7 +3732,7 @@ class McpTests(McpFixtureCase):
                     "<section><text>Recitals. " + "Background. " * 50
                     + "Parent pays a Reverse-Termination Fee.</text></section>"
                 )
-                with patch("backend.mcp.tools.handlers.run_sections", return_value=response):
+                with patch("backend.mcp.tools.handlers.sections.run_sections", return_value=response):
                     res = self._call_tool("search_sections", {
                         "text_query": "rev* termination fee",
                         "include_snippet": True,
@@ -3742,7 +3754,7 @@ class McpTests(McpFixtureCase):
 
         for message in (SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE, text_query_too_expensive_message("phrase")):
             with self.subTest(message=message), patch(
-                "backend.mcp.tools.handlers.run_sections",
+                "backend.mcp.tools.handlers.sections.run_sections",
                 side_effect=ValidationError({"text_query": [message]}),
             ):
                 res = self._call_tool(
@@ -3772,14 +3784,14 @@ class McpTests(McpFixtureCase):
                 self.assertEqual("text_match_mode=phrase" in message, mode != "phrase", message)
 
     def test_search_sections_text_query_rate_limit_is_enforced_and_resets(self):
-        from backend.mcp.tools.handlers import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
+        from backend.mcp.tools.handlers.common import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
 
         clock = {"now": 1000.0}
         text_search_args = {"text_query": "reasonable best efforts", "page_size": 5}
         with patch(
-            "backend.mcp.tools.handlers.run_sections",
+            "backend.mcp.tools.handlers.sections.run_sections",
             side_effect=lambda *_args, **_kwargs: self._text_search_service_response(),
-        ), patch("backend.mcp.tools.handlers._search_rate_limit_now", side_effect=lambda: clock["now"]):
+        ), patch("backend.mcp.tools.handlers.common._search_rate_limit_now", side_effect=lambda: clock["now"]):
             for _ in range(_TEXT_QUERY_RATE_LIMIT_PER_MINUTE):
                 res = self._call_tool("search_sections", text_search_args)
                 self.assertEqual(res.status_code, 200)
@@ -3817,10 +3829,10 @@ class McpTests(McpFixtureCase):
             self.assertNotIn("error", res.get_json())
 
     def test_search_sections_without_text_query_does_not_consume_the_text_query_budget(self):
-        from backend.mcp.tools.handlers import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
+        from backend.mcp.tools.handlers.common import _TEXT_QUERY_RATE_LIMIT_PER_MINUTE
 
         with patch(
-            "backend.mcp.tools.handlers.run_sections",
+            "backend.mcp.tools.handlers.sections.run_sections",
             side_effect=lambda *_args, **_kwargs: self._text_search_service_response(),
         ):
             for _ in range(_TEXT_QUERY_RATE_LIMIT_PER_MINUTE):
@@ -3833,12 +3845,12 @@ class McpTests(McpFixtureCase):
             self.assertNotIn("error", res.get_json())
 
     def test_search_tools_share_a_per_account_rate_limit(self):
-        from backend.mcp.tools.handlers import _SEARCH_RATE_LIMIT_PER_MINUTE
+        from backend.mcp.tools.handlers.common import _SEARCH_RATE_LIMIT_PER_MINUTE
 
         with patch(
-            "backend.mcp.tools.handlers.run_sections",
+            "backend.mcp.tools.handlers.sections.run_sections",
             side_effect=lambda *_args, **_kwargs: self._text_search_service_response(),
-        ), patch("backend.mcp.tools.handlers._search_rate_limit_now", return_value=1000.0):
+        ), patch("backend.mcp.tools.handlers.common._search_rate_limit_now", return_value=1000.0):
             for index in range(_SEARCH_RATE_LIMIT_PER_MINUTE):
                 if index % 3 == 0:
                     res = self._call_tool("search_sections", {"page_size": 5})
@@ -4068,7 +4080,7 @@ class McpTests(McpFixtureCase):
         Company/Seller, and both copies score identically, so `label` alone gives a
         caller no way to pick the intended side.
         """
-        from backend.mcp.tools.shared import _TaxonomyEntry, _qualified_labels_by_standard_id
+        from backend.mcp.tools.taxonomy_match import _TaxonomyEntry, _qualified_labels_by_standard_id
 
         buyer = _TaxonomyEntry(
             standard_id="7d38121617c8fc25",
@@ -4114,7 +4126,7 @@ class McpTests(McpFixtureCase):
         that chain, which is both useless and still ambiguous, so the id has to take
         over. qualified_label is advertised as unique; that has to hold here too.
         """
-        from backend.mcp.tools.shared import _TaxonomyEntry, _qualified_labels_by_standard_id
+        from backend.mcp.tools.taxonomy_match import _TaxonomyEntry, _qualified_labels_by_standard_id
 
         label = "Other / Unclassified"
         chain = [
@@ -4130,7 +4142,7 @@ class McpTests(McpFixtureCase):
 
     def test_qualified_labels_are_unique_across_a_mixed_taxonomy(self):
         """The uniqueness guarantee must hold over the whole entry set, not per group."""
-        from backend.mcp.tools.shared import _TaxonomyEntry, _qualified_labels_by_standard_id
+        from backend.mcp.tools.taxonomy_match import _TaxonomyEntry, _qualified_labels_by_standard_id
 
         entries = [
             _TaxonomyEntry("a1", "Notices", ("Buyer", "General", "Notices")),
@@ -4994,7 +5006,7 @@ class McpTests(McpFixtureCase):
         self.assertEqual(summary_payload["pages"], 5)
 
     def test_public_lookups_reuse_only_verified_release_results(self):
-        from backend.mcp.tools.shared import _visible_section_count
+        from backend.mcp.tools.payloads import _visible_section_count
         from backend.services.agreements.filter_options import _category_options
 
         self.enterContext(patch.dict(self.app.config, TTL_CACHE_IN_TESTS=True))
@@ -5106,7 +5118,7 @@ class McpTests(McpFixtureCase):
 
     def test_monetary_values_report_truncation(self):
         """A capped list that looks complete is the same defect as a silent drop."""
-        from backend.mcp.tools.shared import _extract_monetary_values_with_truncation
+        from backend.mcp.tools.monetary import _extract_monetary_values_with_truncation
 
         short_values, short_truncated = _extract_monetary_values_with_truncation(
             "a fee of $1,000,000 and another of $2,000,000"
@@ -5472,6 +5484,19 @@ class McpTests(McpFixtureCase):
         self.assertTrue(payload["is_redacted"])
         self.assertIn("[REDACTED]", payload["xml"])
 
+    def test_get_agreement_serves_the_open_example_without_fulltext_scope(self):
+        with patch("backend.services.redaction.OPEN_AGREEMENT_UUIDS", frozenset({"a1"})):
+            for agreement_uuid, redacted in (("a1", False), ("a2", True)):
+                with self.subTest(agreement_uuid=agreement_uuid):
+                    res = self._call_tool(
+                        "get_agreement",
+                        {"agreement_uuid": agreement_uuid, "include_xml": True},
+                        scope="agreements:read",
+                    )
+                    payload = res.get_json()["result"]["structuredContent"]
+                    self.assertEqual(payload["is_redacted"], redacted)
+                    self.assertEqual("[REDACTED]" in payload["xml"], redacted)
+
     def test_public_article_hit_opens_the_same_text_in_rest_and_scoped_mcp(self):
         def set_xml(value: str) -> None:
             with self.app.app_context(), self.app_module.db.engine.begin() as conn:
@@ -5752,7 +5777,7 @@ class McpTests(McpFixtureCase):
         self.assertIn("must not include agreement XML", suggestions_error["message"])
 
     def test_submit_feedback_rate_limit(self):
-        from backend.mcp.tools.handlers import _FEEDBACK_RATE_LIMIT_PER_HOUR
+        from backend.mcp.tools.handlers.feedback import _FEEDBACK_RATE_LIMIT_PER_HOUR
         from backend.models import McpFeedback
 
         self._clear_feedback_rows()

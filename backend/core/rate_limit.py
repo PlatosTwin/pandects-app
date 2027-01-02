@@ -133,7 +133,7 @@ ENDPOINT_RATE_LIMITS: dict[tuple[str, str], int] = {
 }
 
 # Per account, over all its MCP apps. The search tools have lower limits of their
-# own (backend/mcp/tools/handlers.py).
+# own (backend/mcp/tools/handlers/common.py).
 MCP_RATE_LIMIT = 300
 # A token that Pandects did not issue can take a call to the identity provider, so
 # an address gets only this many wrong ones a minute. Apps of many people share

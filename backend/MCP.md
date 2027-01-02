@@ -1,6 +1,6 @@
 # MCP Server
 
-The backend serves an MCP server at `POST /mcp` (JSON-RPC). Every tool is read-only except `submit_feedback`, which stores feedback rows in the auth database. The server also adds each call to the hourly usage counts there. `GET /mcp` answers with a one-event SSE stream that tells the client to retry, and `DELETE /mcp` answers 204. The server is an OAuth protected resource. Every request must send `Authorization: Bearer <access-token>`. Browser sessions and `X-API-Key` do not work on `/mcp`.
+The backend serves an MCP server at `POST /mcp` (JSON-RPC). Every tool is read-only except `submit_feedback`, which stores feedback rows in the auth database. The server also adds each call to the hourly usage counts there. `GET /mcp` answers 405 because the server offers no server-initiated stream, and `DELETE /mcp` answers 204. The server is an OAuth protected resource. Every request must send `Authorization: Bearer <access-token>`. Browser sessions and `X-API-Key` do not work on `/mcp`.
 
 Code:
 
@@ -109,6 +109,6 @@ Each tool declares its required scopes in `backend/mcp/tools/__init__.py`. The f
 - `sections:search`: section, snippet, taxonomy and reference-data tools
 - `agreements:read_fulltext`: unredacted XML from the agreement-fetch tools
 
-Without `agreements:read_fulltext`, agreement XML stays redacted.
+Without `agreements:read_fulltext`, agreement XML stays redacted. The exception is the home page example (`OPEN_AGREEMENT_UUIDS` in `services/redaction.py`), which `get_agreement` returns in full.
 
 A change to the tool surface needs an entry in `bulk/changelog/changelog.yml` (`changelog-guard.yml` checks it) and an update to `docs/docs/mcp/`.

@@ -16,9 +16,9 @@ from backend.tests.support.env import scoped_test_env
 import backend.app as backend_app
 from backend.auth import mcp_runtime
 from backend.mcp.metrics import get_mcp_metrics_registry
-from backend.mcp.tools import handlers as mcp_handlers
+from backend.mcp.tools.handlers import common as mcp_common
 from backend.routes.auth import zitadel_api
-from backend.services import search_counts
+from backend.services import search_counts, taxonomy_service
 from backend.app import create_test_app, db
 
 
@@ -35,8 +35,9 @@ def reset_runtime_state() -> None:
     backend_app._endpoint_rate_limit_state.clear()
     backend_app._account_login_failure_state.clear()
     search_counts.search_count_store.clear()
+    taxonomy_service.clear_reference_caches()
     backend_app._api_key_last_used_touch_state.clear()
-    mcp_handlers._search_rate_limit_state.clear()
+    mcp_common._search_rate_limit_state.clear()
     get_mcp_metrics_registry().reset()
     zitadel_api._TOKEN_CACHE.clear()
     # Both are filled lazily from the env, so a test that changes the MCP env

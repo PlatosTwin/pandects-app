@@ -108,7 +108,7 @@ from backend.mcp.tools.schema_utils import (
     _schema_input_schema,
     _structured_filter_properties,
 )
-from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
+from backend.core.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.services.tax_clauses_service import TaxClausesServiceDeps
 from backend.schemas.sections import MAX_TEXT_SEARCH_PAGE, SECTIONS_RESULT_METADATA_FIELDS
 from backend.schemas.tax_clauses import TaxClausesArgsSchema

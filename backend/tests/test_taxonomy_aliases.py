@@ -12,8 +12,8 @@ from unittest.mock import MagicMock, patch
 
 import yaml
 
-from backend.mcp.tools import shared
-from backend.mcp.tools.shared import _TaxonomyEntry, _match_form
+from backend.mcp.tools import taxonomy_match
+from backend.mcp.tools.taxonomy_match import _TaxonomyEntry, _match_form
 from backend.mcp.tools.taxonomy_aliases import NARROWER_ALIASES, TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 
 _PACK_ROOT = Path(__file__).resolve().parents[2] / "etl" / "taxonomy"
@@ -152,10 +152,8 @@ def pack_entries(taxonomy: str) -> tuple[_TaxonomyEntry, ...]:
 
 
 def suggest(concept: str, taxonomy: str) -> list[dict[str, object]]:
-    with patch.object(shared, "_taxonomy_entries", return_value=list(pack_entries(taxonomy))):
-        return shared._ranked_taxonomy_matches(
-            deps=MagicMock(), concept=concept, taxonomy=taxonomy, top_k=5
-        )
+    with patch.object(taxonomy_match, "_taxonomy_entries", return_value=list(pack_entries(taxonomy))):
+        return taxonomy_match._ranked_taxonomy_matches(concept=concept, taxonomy=taxonomy, top_k=5)
 
 
 class TaxonomyAliasTests(unittest.TestCase):
@@ -182,7 +180,7 @@ class TaxonomyAliasTests(unittest.TestCase):
                 matches = suggest(concept, taxonomy)
                 self.assertEqual((matches[0]["standard_id"], matches[0]["fit"]), (expected, "proxy"))
                 self.assertIn("broader than the concept", str(matches[0]["scope_note"]))
-                coverage, note = shared._taxonomy_coverage(matches)
+                coverage, note = taxonomy_match._taxonomy_coverage(matches)
                 self.assertEqual(coverage, "proxy")
                 self.assertIn("broader than the concept", note)
 
@@ -217,7 +215,7 @@ class TaxonomyAliasTests(unittest.TestCase):
     def test_no_narrower_alias_repeats_a_part_of_its_label(self) -> None:
         for taxonomy in _PACK_BY_TAXONOMY:
             for entry in pack_entries(taxonomy):
-                parts = {_match_form(part) for part in shared._label_parts(entry)}
+                parts = {_match_form(part) for part in taxonomy_match._label_parts(entry)}
                 repeated = [
                     alias
                     for alias in NARROWER_ALIASES.get(entry.standard_id, ())
@@ -228,14 +226,11 @@ class TaxonomyAliasTests(unittest.TestCase):
     def test_the_other_taxonomy_is_named_when_its_label_is_broader(self) -> None:
         from backend.mcp.tools import handlers
 
-        deps = MagicMock()
+        def entries(taxonomy: str) -> list[_TaxonomyEntry]:
+            return list(pack_entries(taxonomy))
 
-        def entries(*, l1_model: object, **_: object) -> list[_TaxonomyEntry]:
-            return list(pack_entries("tax_clauses" if l1_model is deps.TaxClauseTaxonomyL1 else "clauses"))
-
-        with patch.object(shared, "_taxonomy_entries", side_effect=entries):
+        with patch.object(taxonomy_match, "_taxonomy_entries", side_effect=entries):
             result = handlers._suggest_clause_families(
-                deps,
                 principal=MagicMock(scopes=frozenset({"sections:search"})),
                 payload={"concept": "338(h)(10) election"},
             )
@@ -250,7 +245,7 @@ class TaxonomyAliasTests(unittest.TestCase):
             entries = pack_entries(taxonomy)
             node_by_label = {_match_form(entry.label): entry.standard_id for entry in entries}
             for entry in entries:
-                for alias in shared._taxonomy_alias_terms(entry):
+                for alias in taxonomy_match._taxonomy_alias_terms(entry):
                     owner = node_by_label.get(_match_form(alias), entry.standard_id)
                     self.assertEqual(owner, entry.standard_id, alias)
 
@@ -261,7 +256,7 @@ class TaxonomyAliasTests(unittest.TestCase):
             words = {word for label in labels for word in label.split() if len(word) > 3}
             for concept in (*concepts, *labels, *sorted(words)):
                 matches = suggest(concept, taxonomy)
-                is_canonical = shared._taxonomy_coverage(matches)[0] == "canonical"
+                is_canonical = taxonomy_match._taxonomy_coverage(matches)[0] == "canonical"
                 first_fit = matches[0]["fit"] if matches else None
                 self.assertEqual(is_canonical, first_fit == "canonical", (taxonomy, concept))
 
@@ -276,7 +271,7 @@ class TaxonomyAliasTests(unittest.TestCase):
                 matches = suggest(concept, "clauses")
                 self.assertEqual(matches[0]["standard_id"], expected)
                 self.assertNotIn("canonical", [match["fit"] for match in matches])
-                self.assertEqual(shared._taxonomy_coverage(matches)[0], "proxy")
+                self.assertEqual(taxonomy_match._taxonomy_coverage(matches)[0], "proxy")
         self.assertEqual(
             [match["standard_id"] for match in suggest("stockholder vote", "clauses") if match["fit"] == "canonical"],
             ["ma.rep.required_vote"],
@@ -296,7 +291,7 @@ class TaxonomyAliasTests(unittest.TestCase):
         self.assertNotIn(
             "ma.nav.covenants.tax", [match["standard_id"] for match in suggest("tax matters", "clauses")]
         )
-        self.assertNotEqual(shared._taxonomy_coverage(suggest("tax matters", "clauses"))[0], "canonical")
+        self.assertNotEqual(taxonomy_match._taxonomy_coverage(suggest("tax matters", "clauses"))[0], "canonical")
         self.assertEqual(suggest("transfer taxes", "tax_clauses")[0]["fit"], "canonical")
 
     def test_the_groups_without_labels_are_the_groups_without_children(self) -> None:
@@ -312,7 +307,7 @@ class TaxonomyAliasTests(unittest.TestCase):
         self.assertEqual(groups - parents, UNLABELED_GROUP_IDS)
 
     def test_a_concept_outside_the_taxonomy_is_reported_as_weak(self) -> None:
-        coverage, _ = shared._taxonomy_coverage(suggest("zzzq unrelated xyzzy", "clauses"))
+        coverage, _ = taxonomy_match._taxonomy_coverage(suggest("zzzq unrelated xyzzy", "clauses"))
         self.assertEqual(coverage, "weak")
 
     def test_every_alias_key_is_a_node(self) -> None:

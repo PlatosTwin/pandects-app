@@ -298,18 +298,6 @@ def _json_rpc_result(
     return _apply_protocol_headers(response)
 
 
-def _sse_retry_probe_response() -> Response:
-    event_id = uuid4().hex
-    response = make_response(
-        f"id: {event_id}\nretry: 1000\ndata:\n\n",
-        200,
-    )
-    response.headers["Content-Type"] = "text/event-stream; charset=utf-8"
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["X-Accel-Buffering"] = "no"
-    return _apply_protocol_headers(response)
-
-
 def _issue_session_id() -> str:
     return uuid4().hex
 

@@ -19,14 +19,7 @@ _NEVER_FROM_LOWER = ("backend.app", "backend.routes")
 _BASE_LAYERS = ("core", "models")
 _NEVER_FROM_BASE = ("backend.services", "backend.mcp", "backend.auth")
 
-# backend/mcp/** cannot be edited yet; it still takes three deps types through
-# the re-export in backend/routes/deps.py. Remove these when it imports
-# backend.core.deps directly.
 _ALLOWED: dict[str, set[str]] = {
-    "mcp/routes/deps.py": {"backend.routes.deps"},
-    "mcp/tools/__init__.py": {"backend.routes.deps"},
-    "mcp/tools/handlers.py": {"backend.routes.deps"},
-    "mcp/tools/shared.py": {"backend.routes.deps"},
     "core/rate_limit.py": {"backend.auth.session_runtime"},
 }
 

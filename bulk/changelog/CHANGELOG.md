@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-142 changes: 2 breaking, 62 notable, 78 minor.
+144 changes: 2 breaking, 62 notable, 80 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Schema | – | – | 2 | 2 |
 | Data | – | 3 | – | 3 |
 | API | 1 | 26 | 24 | 51 |
-| MCP | 1 | 25 | 38 | 64 |
+| MCP | 1 | 25 | 40 | 66 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -330,7 +330,7 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (78)
+### Minor (80)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
@@ -591,6 +591,14 @@ the MCP surface. Machine-readable version:
 - **MCP:** MCP clients can register with a logo, privacy policy, or terms link.
 
   POST /v1/auth/oauth/register used to refuse a client that sent logo_uri, policy_uri, or tos_uri. It now ignores these fields, and the answer leaves them out. Clients that send jwks, jwks_uri, or client_secret are still refused.
+
+- **MCP:** GET /mcp answers 405 instead of an event stream that closed at once.
+
+  The server sends no messages on its own. The old stream ended after one empty event, so an idle client reconnected every second. It now gets 405 with "Allow: POST, DELETE" and stops asking. A request without a token still gets 401. Tool calls are unchanged.
+
+- **MCP:** MCP get_agreement returns the example agreement in full to every signed-in caller.
+
+  The agreement shown on the home page is open to everyone in the API. get_agreement still redacted it for a token without agreements:read_fulltext. Every other agreement still needs that permission for its full XML.
 
 - **Docs:** Clarify when the API returns the release hash.
 

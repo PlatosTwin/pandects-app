@@ -186,9 +186,9 @@ from backend.auth.session_runtime import (
     set_auth_cookies as _set_auth_cookies,
     set_csrf_cookie as _set_csrf_cookie,
 )
+from backend.services.agreements.reads import get_agreement_row
 from backend.services import search_counts as _search_counts
 from backend.services.search_counts import cached_exact_query_count as _cached_exact_query_count
-from backend.services import agreements_service
 from backend.services import dumps as _dumps
 from backend.services import notifications as _notifications
 from backend.services.side_effects import record_request_usage as _record_request_usage
@@ -555,7 +555,7 @@ def _register_blueprints(target_app: Flask) -> None:
             register_transaction_charts_routes(
                 deps=TransactionChartsDeps(
                     chart_store=chart_store_from_env(db=db),
-                    agreement_metadata=lambda agreement_uuid: agreements_service.get_agreement_row(
+                    agreement_metadata=lambda agreement_uuid: get_agreement_row(
                         agreements_deps, agreement_uuid, include_xml=False
                     ),
                     is_authenticated=lambda: _current_access_context().is_authenticated,

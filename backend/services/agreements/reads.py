@@ -17,6 +17,7 @@ from backend.services.redaction import (
     redact_agreement_xml,
     redact_reader_index,
 )
+from backend.services.agreements.listing import served_sections_query
 from backend.services.agreements.metadata import (
     agreement_metadata_columns,
     row_to_agreement_metadata,
@@ -26,7 +27,6 @@ from backend.models.main_db import (
     agreement_latest_xml_join_condition,
     coalesced_section_standard_ids,
     parse_section_standard_ids,
-    section_latest_xml_join_condition,
 )
 from backend.core.runtime_utils import row_mapping_as_dict
 
@@ -247,9 +247,9 @@ def get_section(deps: AgreementsDeps, section_uuid: str) -> dict[str, object] | 
     legacy ``section_standard_id`` alias.
     """
     sections = deps.Sections
-    agreements = deps.Agreements
     row = (
-        deps.db.session.query(
+        served_sections_query(
+            deps,
             sections.agreement_uuid.label("agreement_uuid"),
             sections.section_uuid.label("section_uuid"),
             coalesced_section_standard_ids().label("section_standard_ids"),
@@ -257,12 +257,7 @@ def get_section(deps: AgreementsDeps, section_uuid: str) -> dict[str, object] | 
             sections.article_title.label("article_title"),
             sections.section_title.label("section_title"),
         )
-        .join(deps.XML, section_latest_xml_join_condition())
-        .join(agreements, agreements.agreement_uuid == sections.agreement_uuid)
-        .filter(
-            sections.section_uuid == section_uuid,
-            agreement_is_public_eligible_expr(agreements),
-        )
+        .filter(sections.section_uuid == section_uuid)
         .first()
     )
     if row is None:

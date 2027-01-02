@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from backend.routes.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
+from backend.core.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
 from backend.services.tax_clauses_service import TaxClausesServiceDeps
 
 

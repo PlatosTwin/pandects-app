@@ -16,10 +16,7 @@ _AGREEMENTS = {
     "get_agreements_summary", "get_agreement_trends", "list_agreement_sections", "list_agreement_sections_batch",
 }
 _SECTIONS = {"search_sections"}
-_REFERENCE = {
-    "get_clause_taxonomy", "get_tax_clause_taxonomy", "get_counsel_catalog", "get_naics_catalog",
-    "suggest_clause_families",
-}
+_REFERENCE = {"get_counsel_catalog", "get_naics_catalog"}
 _PAYLOAD = {
     "search_agreements", "search_sections", "search_tax_clauses", "list_agreements",
     "list_agreement_sections", "list_agreement_sections_batch", "get_agreement", "get_agreements_batch",
