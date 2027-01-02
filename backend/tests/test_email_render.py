@@ -119,6 +119,21 @@ class RenderReactEmailTemplateTests(unittest.TestCase):
             self.assertEqual((html, text), (f"<p>Hi {escape(name)}</p>", f"Hi {name}"))
         self.assertEqual(self.pid_file.read_text(encoding="utf-8"), "run\n")
 
+    def test_other_text_and_a_new_year_each_get_their_own_render(self) -> None:
+        self._fake_tsx(f'echo run >> "{self.pid_file}"\n' """echo '{"html": "<p>h</p>", "text": "t"}'""")
+
+        def _render(title: str) -> None:
+            _ = email_runtime.render_react_email_template(
+                template_name="security-notice", props={"TITLE": title}
+            )
+
+        for title in ("One", "Two", "Two"):
+            _render(title)
+        with mock.patch.object(email_runtime, "datetime") as clock:
+            clock.now.return_value = datetime(1999, 1, 1, tzinfo=timezone.utc)
+            _render("Two")
+        self.assertEqual(self.pid_file.read_text(encoding="utf-8"), "run\n" * 3)
+
     def test_a_template_that_leaves_out_a_link_aborts_with_503_every_time(self) -> None:
         for html, text in (("<p>{}</p>", "no link"), ("<p>no link</p>", "{}")):
             self._fake_tsx(self._echo_link(html, text))

@@ -1,9 +1,11 @@
 """The Resend send path: the request it builds and when it skips sending."""
 
+import contextlib
 import json
-from email.message import Message
 import os
 import unittest
+from datetime import datetime
+from email.message import Message
 from typing import ClassVar
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
@@ -15,6 +17,7 @@ from werkzeug.exceptions import ServiceUnavailable
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
 from backend.auth import email_runtime
 from backend.core.config import SUPPORT_CONTACT_EMAIL
+from backend.services import notifications
 
 _RESEND_ENV = {
     "RESEND_API_KEY": "re_test_key",
@@ -183,14 +186,16 @@ class ResendSendTests(unittest.TestCase):
             self.assertEqual(len(keys), 1)
             self.assertLessEqual(sum(timeout for _req, timeout in recorder.requests), 20)
 
-    def _auth_email(self, recorder: _Recorder, env: dict[str, str], url: str) -> None:
+    def _auth_email(
+        self, recorder: _Recorder, env: dict[str, str], url: str, to_email: str = "to@example.com"
+    ) -> None:
         with (
             patch.dict(os.environ, env),
             patch.object(email_runtime, "_urlopen_read_bytes", recorder),
             patch.object(email_runtime, "render_react_email_template", return_value=("<p>h</p>", "t")),
         ):
             email_runtime.send_pandects_auth_email(
-                notification_type="verify-email", to_email="to@example.com", action_url=url
+                notification_type="verify-email", to_email=to_email, action_url=url
             )
 
     def test_a_repeated_notification_is_the_same_message(self) -> None:
@@ -201,6 +206,64 @@ class ResendSendTests(unittest.TestCase):
         self.assertEqual(first.get_header("Idempotency-key"), again.get_header("Idempotency-key"))
         self.assertEqual(first.data, again.data)
         self.assertNotEqual(first.get_header("Idempotency-key"), other.get_header("Idempotency-key"))
+
+    def test_the_same_notification_to_two_people_is_two_messages(self) -> None:
+        recorder = _Recorder()
+        url = "https://site.example.com/verify-email?code=one"
+        self._auth_email(recorder, _RESEND_ENV, url)
+        self._auth_email(recorder, _RESEND_ENV, url, to_email="other@example.com")
+        keys = {req.get_header("Idempotency-key") for req, _timeout in recorder.requests}
+        self.assertEqual(len(keys), 2)
+
+    def test_every_background_email_is_tried_again(self) -> None:
+        env_vars = {**_RESEND_ENV, "PUBLIC_FRONTEND_BASE_URL": "https://site.example.com"}
+        senders = {
+            "account exists": lambda: email_runtime.send_account_exists_email(to_email="to@example.com"),
+            "security notice": lambda: email_runtime.send_security_notice_email(
+                to_email="to@example.com", title="Title", message="Message"
+            ),
+            "welcome": lambda: email_runtime.send_welcome_email(to_email="to@example.com", name="Ada"),
+            "sign-up notice": lambda: notifications.send_signup_notification_email(
+                new_user_email="new@example.com",
+                provider="email",
+                signed_up_at=datetime(2026, 1, 1),
+            ),
+        }
+        for name, send in senders.items():
+            recorder = _Recorder(URLError("down"))
+            with (
+                self.subTest(name),
+                patch.dict(os.environ, env_vars),
+                patch.object(email_runtime, "_urlopen_read_bytes", recorder),
+                patch.object(email_runtime.time, "sleep"),
+                patch.object(email_runtime, "render_react_email_template", return_value=("<p>h</p>", "t")),
+                patch.object(notifications, "_run_in_background", lambda send_it: send_it()),
+                self.assertLogs(self.app.logger, level="ERROR"),
+                contextlib.suppress(URLError),
+            ):
+                send()
+            self.assertEqual(len(recorder.requests), 2, name)
+
+    def test_a_reply_to_an_issue_report_goes_to_the_reporter(self) -> None:
+        recorder = _Recorder()
+        with (
+            patch.dict(os.environ, _RESEND_ENV),
+            patch.object(email_runtime, "_urlopen_read_bytes", recorder),
+        ):
+            sent = notifications.send_flag_notification_email(
+                user_email="reader@example.com",
+                submitted_at=datetime(2026, 1, 1),
+                source="reader",
+                agreement_uuid="a1",
+                section_uuid=None,
+                message="Typo.",
+                request_follow_up=True,
+                issue_types=[],
+            )
+        self.assertTrue(sent)
+        ((req, _timeout),) = recorder.requests
+        assert isinstance(req.data, bytes)
+        self.assertEqual(json.loads(req.data)["reply_to"], ["reader@example.com"])
 
     def test_an_account_email_that_cannot_be_sent_is_not_reported_as_sent(self) -> None:
         recorder = _Recorder()

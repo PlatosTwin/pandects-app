@@ -289,7 +289,7 @@ class AuthorizeStartPinTests(_ZitadelCase):
                     res = self.client.get(path, headers={"Authorization": f"Bearer {token}"})
                 self.assertEqual(
                     (res.status_code, res.get_json()["message"]),
-                    (503, "Google auth is not configured (missing PUBLIC_FRONTEND_BASE_URL)."),
+                    (503, "This server is not configured (missing PUBLIC_FRONTEND_BASE_URL)."),
                 )
                 with patch.dict(os.environ, {"MCP_ZITADEL_AUDIENCE": "", "MCP_OIDC_AUDIENCE": ""}):
                     with self.assertRaisesRegex(RuntimeError, "MCP_OIDC_AUDIENCE is required"):
