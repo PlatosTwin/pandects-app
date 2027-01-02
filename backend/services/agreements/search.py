@@ -13,7 +13,11 @@ from sqlalchemy.exc import DatabaseError
 from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.core.fulltext_slots import fulltext_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
-from backend.services.filtering import apply_agreement_filters, numeric_transaction_price
+from backend.services.filtering import (
+    apply_agreement_filters,
+    has_agreement_filters,
+    numeric_transaction_price,
+)
 from backend.schemas.sections import SearchArgsPayload
 from backend.services.search_counts import build_search_count_cache_key
 from backend.services.sections_service import SectionIndexUnavailable, section_text_matches_source
@@ -253,6 +257,7 @@ def _search_agreements_by_clause(
     )
     if section_uuid and section_uuid.strip():
         eligible = eligible.filter(agreements.agreement_uuid.in_(matching_ids))
+        count_query = eligible
     else:
         first_match = (
             matching_ids.filter(source.agreement_uuid == agreements.agreement_uuid)
@@ -260,7 +265,13 @@ def _search_agreements_by_clause(
             .limit(1)
             .scalar_subquery()
         )
+        # The count needs every match, so it reads the labels once from their index. With
+        # several labels and a deal filter, a lookup in each of the fewer agreements is cheaper.
+        labeled = matching_ids.distinct().subquery()
+        by_label = eligible.join(labeled, labeled.c.agreement_uuid == agreements.agreement_uuid)
+        filtered = has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
         eligible = eligible.filter(first_match.is_not(None))
+        count_query = eligible if filtered and len(expanded) > 1 else by_label
     ordered = order_agreements(
         eligible,
         agreements=agreements,
@@ -278,7 +289,7 @@ def _search_agreements_by_clause(
     total_count, approximate, count_method = budgeted_page_total(
         deps.db,
         cached_exact_query_count=deps._cached_exact_query_count,
-        query=eligible,
+        query=count_query,
         cache_key=build_search_count_cache_key("agreements_search:clause", parsed_args),
         fresh=count_mode == "exact",
         page=page,

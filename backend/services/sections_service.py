@@ -1,13 +1,15 @@
 from __future__ import annotations
 
+import time
+from bisect import bisect_left, bisect_right
 from collections.abc import Callable
 from contextlib import nullcontext
+from itertools import accumulate
 from typing import Any, NamedTuple, cast
 
 from marshmallow import ValidationError
-from sqlalchemy import asc, desc, func
+from sqlalchemy import asc, desc, distinct, func, or_
 from sqlalchemy.exc import DatabaseError
-from sqlalchemy.orm import aliased
 from werkzeug.exceptions import ServiceUnavailable
 
 from backend.core.caching import ttl_cached
@@ -20,6 +22,7 @@ from backend.services.filtering import (
     join_indexed_label_sections,
 )
 from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsServiceDeps
+from backend.extensions import db
 from backend.services.search_counts import (
     DistinctCount,
     build_search_count_cache_key,
@@ -30,13 +33,13 @@ from backend.services.search_counts import (
 from backend.services.dumps import current_dump_version_token
 from backend.services.text_search_plans import (
     FEW_CANDIDATES,
-    PAGE_TOO_SLOW_MESSAGE,
     is_statement_timeout_error,
     apply_section_text_join,
     budgeted_exact_count,
     build_section_text_candidate_expression,
     build_section_text_phrase_expression,
     fetch_with_text_plan_race,
+    page_too_slow_message,
     is_text_plan_exhausted_error,
     text_plan_cache_key,
     text_query_too_expensive_message,
@@ -45,13 +48,19 @@ from backend.services.text_search_plans import (
 from backend.schemas.sections import SectionsArgsPayload
 from backend.models.main_db import (
     XML,
+    LatestSectionsSearch,
     expand_taxonomy_standard_ids_cached,
     parse_section_standard_ids,
     section_latest_xml_join_condition,
     standard_id_filter_expr,
     year_from_filing_date_value,
 )
-from backend.services.taxonomy_service import TAXONOMY_PROXY_NOTE, taxonomy_total_note
+from backend.services.release_counts import known_release_counts, release_counts
+from backend.services.taxonomy_service import (
+    TAXONOMY_PROXY_NOTE,
+    known_taxonomy_section_counts,
+    taxonomy_total_note,
+)
 from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS
 from backend.core.runtime_utils import (
     dedupe_preserve_order,
@@ -60,9 +69,13 @@ from backend.core.runtime_utils import (
 )
 
 
-# Cache the exclusion probe by database and release. It scans agreements
-# and can find rows invalidated since the last section index rebuild.
-_INELIGIBLE_UUIDS_TTL_SECONDS = 60
+# Cache the exclusion probe by database and release. It reads the agreements, and can
+# find rows invalidated since the last section index rebuild. A change made by hand in
+# the live database (``status`` or ``gated``) reaches searches after this time.
+_INELIGIBLE_UUIDS_TTL_SECONDS = 600
+_SECTIONS_PER_AGREEMENT = "sections_per_agreement"
+# A type with 134 sections read fewer pages sorted, and one with 870 read four times more.
+_FEW_SECTIONS = 300
 
 
 class SectionIndexUnavailable(ServiceUnavailable):
@@ -101,32 +114,132 @@ def apply_section_visibility(
     return query, excluded
 
 
-def _labeled_agreements_query(deps: SectionsServiceDeps, filter_args: dict[str, object]) -> Any:
-    """The agreements that have a label and match the deal filters.
+def _filtered_agreements_query(
+    deps: SectionsServiceDeps,
+    parsed_args: SectionsArgsPayload,
+    ineligible_uuids: tuple[str, ...],
+    *columns: Any,
+) -> Any:
+    """The agreements that match the deal filters, from the small table of agreements.
 
-    Every section of an agreement holds the same deal data, because the ETL writes
-    them together, so one search row per agreement decides for all its sections.
+    The ETL copies the deal data of each agreement to all its search rows, so this
+    selects the same sections as the same filters on the wide search table.
     """
-    mapping = deps.LatestSectionsSearchStandardId
-    latest = deps.LatestSectionsSearch
-    labeled = deps.db.session.query(mapping.agreement_uuid).distinct().subquery()
-    sibling = aliased(latest)
-    one_section = (
-        deps.db.session.query(sibling.section_uuid)
-        .filter(sibling.agreement_uuid == labeled.c.agreement_uuid)
-        .limit(1)
-        .correlate(labeled)
-        .scalar_subquery()
-    )
-    return apply_agreement_filters(
-        deps.db.session.query(latest.agreement_uuid)
-        .select_from(labeled)
-        .join(latest, latest.section_uuid == one_section),
-        latest,
-        filter_args,
+    agreements = deps.Agreements
+    query = apply_agreement_filters(
+        deps.db.session.query(*columns),
+        agreements,
+        cast(dict[str, object], cast(object, parsed_args)),
         agreement_counsel=deps.AgreementCounsel,
         counsel=deps.Counsel,
-    ).distinct()
+    )
+    if ineligible_uuids:
+        query = query.filter(agreements.agreement_uuid.notin_(ineligible_uuids))
+    return query
+
+
+def _indexed_sections_query(deps: SectionsServiceDeps, standard_ids: list[str]) -> tuple[Any, Any]:
+    """The indexed sections, or those with one of the labels, and their agreement column.
+
+    With the agreements known, this reads only narrow indexes.
+    """
+    latest = deps.LatestSectionsSearch
+    query = deps.db.session.query(latest.section_uuid.label("section_uuid"))
+    if not standard_ids:
+        return query, latest.agreement_uuid
+    mapping = deps.LatestSectionsSearchStandardId
+    query = join_indexed_label_sections(query.select_from(mapping), mapping, latest)
+    return query.filter(mapping.standard_id.in_(standard_ids)), mapping.agreement_uuid
+
+
+def _is_rare_clause_type(standard_ids: list[str]) -> bool:
+    """Whether the counts of the release show only a few sections with these labels.
+
+    Reading and sorting those few is cheaper than a lookup in every agreement.
+    """
+    by_node = known_taxonomy_section_counts() if standard_ids else None
+    return by_node is not None and sum(by_node.get(value, 0) for value in standard_ids) <= _FEW_SECTIONS
+
+
+def _agreement_first_page(
+    deps: SectionsServiceDeps,
+    *,
+    parsed_args: SectionsArgsPayload,
+    standard_ids: list[str],
+    ineligible_uuids: tuple[str, ...],
+    offset: int,
+    limit: int,
+) -> list[object]:
+    """One page of section IDs, in the order of ``_section_sort``.
+
+    All sections of an agreement have the same filing date, target and acquirer. So the
+    first ``offset + limit`` agreements with a match hold every row up to the end of the
+    page, and only their sections need a sort. Sorting all matches of a common clause
+    type or law firm takes one random read of a wide search row for each of them.
+    """
+    agreements = deps.Agreements
+    sort_by = parsed_args["sort_by"]
+    sort_column = agreements.filing_date if sort_by == "year" else getattr(agreements, sort_by)
+    order = desc if parsed_args["sort_direction"] == "desc" else asc
+    deadline = time.monotonic() + TEXT_SEARCH_MAX_STATEMENT_SECONDS
+
+    def run(query: Any) -> list[Any]:
+        # The statements share one time limit. MariaDB takes 0 as no limit.
+        seconds = max(0.1, round(deadline - time.monotonic(), 1))
+        return cast(list[Any], query.execution_options(max_statement_time=seconds).all())
+
+    sections, owner = _indexed_sections_query(deps, standard_ids)
+    # MariaDB turns an EXISTS into a join that starts from every match. A single-row
+    # lookup stops at the first match of each agreement.
+    first_match = (
+        sections.filter(owner == agreements.agreement_uuid).correlate(agreements).limit(1).scalar_subquery()
+    )
+    matching = _filtered_agreements_query(
+        deps, parsed_args, ineligible_uuids, agreements.agreement_uuid, sort_column
+    ).filter(first_match.is_not(None))
+    leading = run(matching.order_by(order(sort_column), order(agreements.agreement_uuid)).limit(offset + limit))
+    if not leading:
+        return []
+    section_uuid = deps.LatestSectionsSearch.section_uuid
+    uuids = [row[0] for row in leading]
+    start, end = 0, len(leading) - 1
+    sizes: dict[str, int] = {}
+    if offset:
+        # Without the agreements before the page, a later page costs little more than the first.
+        # One section can have several of the labels. DISTINCT is slow, so use it only then.
+        size = func.count(distinct(section_uuid)) if standard_ids else func.count()
+        sizes = dict(
+            map(tuple, run(
+                sections.with_entities(owner, size)
+                .filter(owner.in_(uuids))
+                .group_by(owner)
+            ))
+        )
+        ends = list(accumulate(sizes.get(uuid, 0) for uuid in uuids))
+        if ends[-1] <= offset:
+            return []
+        start = bisect_right(ends, offset)
+        end = min(bisect_left(ends, offset + limit), end)
+    # Inside one date or name, sections of different agreements sort by their own ID. So
+    # every agreement that shares the first or the last one belongs to the page.
+    tied = run(
+        matching.filter(
+            or_(*(
+                sort_column.is_(None) if value is None else sort_column == value
+                for value in {leading[start][1], leading[end][1]}
+            ))
+        )
+    )
+    ties = {row[0] for row in tied}
+    skipped = sum(sizes.get(uuid, 0) for uuid in uuids[:start] if uuid not in ties)
+    return run(
+        sections.join(agreements, agreements.agreement_uuid == owner)
+        .filter(owner.in_(sorted(ties.union(uuids[start : end + 1]))))
+        .group_by(section_uuid, sort_column)
+        .order_by(order(sort_column), order(section_uuid))
+        .offset(offset - skipped)
+        .limit(limit)
+    )
 
 
 def _clause_count_query(
@@ -143,11 +256,12 @@ def _clause_count_query(
     EXISTS into a join, so it reads every section that matches the deal filters.
     """
     mapping = deps.LatestSectionsSearchStandardId
-    filter_args = cast(dict[str, object], cast(object, parsed_args))
     counted = getattr(mapping, column)
     query = deps.db.session.query(counted)
-    if has_agreement_filters(filter_args):
-        matching = _labeled_agreements_query(deps, filter_args).subquery()
+    if has_agreement_filters(cast(dict[str, object], cast(object, parsed_args))):
+        matching = _filtered_agreements_query(
+            deps, parsed_args, (), deps.Agreements.agreement_uuid
+        ).subquery()
         # Start from the matching agreements. With a long list of labels, MariaDB
         # would otherwise read the whole label table and join the agreements last.
         query = (
@@ -161,6 +275,46 @@ def _clause_count_query(
     if ineligible_uuids:
         query = query.filter(mapping.agreement_uuid.notin_(list(ineligible_uuids)))
     return DistinctCount(query, counted)
+
+
+def sections_per_agreement() -> dict[str, int]:
+    """The number of indexed sections of each agreement, from one index."""
+
+    def _build() -> dict[str, int]:
+        owner = LatestSectionsSearch.agreement_uuid
+        rows = db.session.query(owner, func.count()).group_by(owner)
+        return {cast(str, agreement_uuid): count for agreement_uuid, count in rows}
+
+    return release_counts(_SECTIONS_PER_AGREEMENT, _build)
+
+
+def _totals_from_release_counts(
+    deps: SectionsServiceDeps, queries: _SectionQueries, parsed_args: SectionsArgsPayload
+) -> tuple[int | None, int | None]:
+    """The exact numbers of matching sections and agreements that the counts of the release give.
+
+    A number is None if they cannot answer it or are not ready.
+    """
+    section_uuid = parsed_args["section_uuid"]
+    if queries.text_active or (section_uuid and section_uuid.strip()):
+        return None, None
+    filtered = has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
+    if queries.standard_ids:
+        if filtered or len(parsed_args["standard_id"]) != 1:
+            return None, None
+        by_node = known_taxonomy_section_counts()
+        return None if by_node is None else by_node.get(parsed_args["standard_id"][0]), None
+    per_agreement = cast("dict[str, int] | None", known_release_counts(_SECTIONS_PER_AGREEMENT))
+    if per_agreement is None:
+        return None, None
+    if filtered:
+        matching = _filtered_agreements_query(
+            deps, parsed_args, queries.ineligible_uuids, deps.Agreements.agreement_uuid
+        )
+        found = [per_agreement[uuid] for (uuid,) in matching if uuid in per_agreement]
+    else:
+        found = [count for uuid, count in per_agreement.items() if uuid not in queries.ineligible_uuids]
+    return sum(found), len(found)
 
 
 def _sections_count_metadata_payload(
@@ -305,7 +459,9 @@ class _SectionQueries(NamedTuple):
     count_query: Any
     agreement_count_query: Any
     ineligible_uuids: tuple[str, ...]
+    standard_ids: list[str]
     standard_ids_expanded: bool
+    agreement_first: bool
     text_active: bool
     phrase_mode: bool
     filtered_terms: bool
@@ -374,6 +530,21 @@ def _section_id_query(
     text_active = bool(text_query is not None and text_query.strip())
     phrase_mode = text_active and text_match_mode == "phrase"
 
+    only_date_filters = not has_agreement_filters(
+        {
+            key: value
+            for key, value in parsed_args.items()
+            if key not in {"year", "year_min", "year_max", "filed_after", "filed_before"}
+        }
+    )
+    one_record = bool((section_uuid or "").strip() or (parsed_args["agreement_uuid"] or "").strip())
+    # Without a clause or a deal filter, the page query reads the date index in order
+    # and stops at a full page.
+    date_index_page = parsed_args["sort_by"] == "year" and only_date_filters and not expanded_standard_ids
+    agreement_first = not (
+        text_active or one_record or date_index_page or _is_rare_clause_type(parsed_args["standard_id"])
+    )
+
     # Both query plans must use exactly the same visibility and metadata filters.
     base_query = q
     apply_sort = _section_sort(
@@ -399,10 +570,7 @@ def _section_id_query(
             if (
                 parsed_args["sort_by"] == "year"
                 and not ineligible_uuids
-                and not has_agreement_filters({
-                    k: v for k, v in parsed_args.items()
-                    if k not in {"year", "year_min", "year_max", "filed_after", "filed_before"}
-                })
+                and only_date_filters
                 and any(idx.name == "idx_lss_section_filing" for idx in latest.__table__.indexes)
             ):
                 scoped = scoped.with_hint(latest, "FORCE INDEX (idx_lss_section_filing)", dialect_name="mysql")
@@ -413,7 +581,7 @@ def _section_id_query(
             # COALESCE keeps MATCH from driving the query here too, so MariaDB walks the
             # sections by date and stops at a full page. A bare MATCH reads every match
             # before it can sort them. That is the work of an exact count, so a request
-            # for one keeps that plan. No index serves the other sort orders.
+            # for one keeps that plan. No index of sections serves the other sort orders.
             alternate_query = apply_sort(base_query.filter(func.coalesce(match, 0)))
     else:
         candidate_query = base_query
@@ -461,7 +629,9 @@ def _section_id_query(
         count_query=count_query,
         agreement_count_query=agreement_count_query,
         ineligible_uuids=ineligible_uuids,
+        standard_ids=expanded_standard_ids,
         standard_ids_expanded=standard_ids_expanded,
+        agreement_first=agreement_first,
         text_active=text_active,
         phrase_mode=phrase_mode,
         filtered_terms=filtered_terms,
@@ -479,6 +649,7 @@ def _section_total_count(
     has_next: bool,
     count_cache_key: str,
     countable: bool,
+    release_total: int | None,
 ) -> tuple[int, bool, str]:
     """Return the section total, whether it is approximate, and its source.
 
@@ -489,6 +660,9 @@ def _section_total_count(
     if not has_next and (page == 1 or item_count > 0):
         return page_end, False, "query_count"
 
+    # A true total cannot be smaller than the matches this page shows.
+    if release_total is not None and (release_total >= page_end or item_count == 0):
+        return release_total, False, "query_count"
     if count_mode == "auto":
         cached_total = known_exact_count(count_cache_key)
         if cached_total is not None:
@@ -688,10 +862,22 @@ def _select_section_page(
         )
         if served_by is queries.alternate_query and parsed_args["count_mode"] == "auto":
             countable = frequency() == FEW_CANDIDATES
+    elif queries.agreement_first:
+        page_rows = _agreement_first_page(
+            deps,
+            parsed_args=parsed_args,
+            standard_ids=queries.standard_ids,
+            ineligible_uuids=queries.ineligible_uuids,
+            offset=offset,
+            limit=page_size + 1,
+        )
     else:
         page_query = queries.page_query.execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
         page_rows = cast(list[object], page_query.offset(offset).limit(page_size + 1).all())
     has_next = len(page_rows) > page_size
+    release_total = release_agreements = None
+    if has_next or page > 1:
+        release_total, release_agreements = _totals_from_release_counts(deps, queries, parsed_args)
     item_rows = page_rows[:page_size]
     matched_total = row_mapping_as_dict(item_rows[0]).get("matched_total") if item_rows else None
     if isinstance(matched_total, int):
@@ -709,10 +895,11 @@ def _select_section_page(
             has_next=has_next,
             count_cache_key=count_cache_key,
             countable=countable,
+            release_total=release_total,
         )
     total_agreement_count = None
     if parsed_args["count_mode"] == "exact" and not total_count_is_approximate and (page > 1 or has_next):
-        total_agreement_count = budgeted_exact_count(
+        total_agreement_count = release_agreements if release_agreements is not None else budgeted_exact_count(
             deps.db,
             cached_exact_query_count=deps._cached_exact_query_count,
             query=queries.agreement_count_query,
@@ -756,7 +943,7 @@ def run_sections(
     except DatabaseError as exc:
         if not text_active and is_statement_timeout_error(exc):
             deps.db.session.rollback()
-            raise ValidationError({"page": [PAGE_TOO_SLOW_MESSAGE]}) from exc
+            raise ValidationError({"page": [page_too_slow_message(parsed_args["sort_by"], page)]}) from exc
         if not (text_active and is_text_plan_exhausted_error(exc)):
             raise
         deps.db.session.rollback()
@@ -824,4 +1011,5 @@ __all__ = [
     "apply_section_visibility",
     "section_text_matches_source",
     "run_sections",
+    "sections_per_agreement",
 ]

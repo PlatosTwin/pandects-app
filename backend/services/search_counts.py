@@ -22,9 +22,10 @@ from backend.core.deps import ToIntProtocol
 from backend.core.runtime_utils import to_int
 from backend.services.dumps import current_dump_version_token
 
-SEARCH_COUNT_CACHE_TTL_SECONDS = float(os.environ.get("SEARCH_COUNT_CACHE_TTL_SECONDS", "120"))
+SEARCH_COUNT_CACHE_TTL_SECONDS = float(os.environ.get("SEARCH_COUNT_CACHE_TTL_SECONDS", "86400"))
 SEARCH_COUNT_CACHE_MAX_KEYS = int(os.environ.get("SEARCH_COUNT_CACHE_MAX_KEYS", "10000"))
-# Exact counts per dump-scoped filter signature (see cached_exact_query_count).
+# Exact counts per dump-scoped filter signature (see cached_exact_query_count). The
+# key holds the release, and a request without a verified release stores nothing.
 search_count_store: TtlStore[str, int] = TtlStore(
     ttl_seconds=SEARCH_COUNT_CACHE_TTL_SECONDS,
     max_keys=SEARCH_COUNT_CACHE_MAX_KEYS,

@@ -129,10 +129,15 @@ def text_query_too_expensive_message(match_mode: str) -> str:
     return _PHRASE_TOO_EXPENSIVE_MESSAGE if match_mode == "phrase" else _TERMS_TOO_EXPENSIVE_MESSAGE
 
 
-# The advice for a page of a search without text that took the whole time limit.
-PAGE_TOO_SLOW_MESSAGE = (
-    "This search took too long. Add a filter, sort by year, or ask for an earlier page."
-)
+def page_too_slow_message(sort_by: str, page: int) -> str:
+    """The advice for a page of a search without text that took the whole time limit."""
+    # The website finds this error by the words "took too long".
+    advice = ["add a filter such as a target or a filing year"]
+    if sort_by != "year":
+        advice.append("sort by year")
+    if page > 1:
+        advice.append("ask for an earlier page")
+    return f"This search took too long. Try again in a moment, or {' or '.join(advice)}."
 
 
 def text_plan_cache_key(count_cache_key: str, *, sort_by: str, sort_direction: str) -> str:
