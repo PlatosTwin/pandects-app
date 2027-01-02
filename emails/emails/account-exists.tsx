@@ -5,7 +5,7 @@ import {
   buttonSection,
   copy,
 } from '../components/action-email';
-import { EmailLayout } from '../components/layout';
+import { EmailLayout, accent } from '../components/layout';
 
 export interface AccountExistsProps {
   LOGIN_URL: string;
@@ -47,6 +47,6 @@ const resetLine = {
 };
 
 const resetLink = {
-  color: '#2563eb',
+  color: accent,
   textDecoration: 'underline',
 };
