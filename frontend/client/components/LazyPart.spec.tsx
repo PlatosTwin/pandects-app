@@ -18,7 +18,6 @@ const missing = vi.hoisted(() => () => {
 });
 vi.mock("@/components/AgreementIndexCharts", missing);
 vi.mock("@/components/AgreementTrendsCharts", missing);
-vi.mock("@/components/CounselLeaderboardChart", missing);
 
 const swallow = (event: ErrorEvent) => event.preventDefault();
 
