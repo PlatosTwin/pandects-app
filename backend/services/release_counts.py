@@ -5,7 +5,8 @@ production database when its memory is cold. The data changes only with a releas
 value stays as long as the worker serves that release. A thread builds the values after
 the worker's first request (``warm_release_counts``). A request that comes earlier waits
 a short time and then answers 503, because a few waiting requests would hold every thread
-of the worker, and the health check needs one.
+of the worker, and the health check needs one. While the release is unknown, the data can
+change at any time, so each request builds its own value, still one at a time.
 """
 
 from __future__ import annotations
@@ -60,10 +61,14 @@ def release_counts(name: str, build: Callable[[], _T]) -> _T:
     """
     key = _key(name)
     if unverified_dump_request():
-        return request_cached(key, build)
+        return request_cached(key, lambda: _build_alone(name, key, build, keep=False))
     value = _values.get(key)
     if value is not None:
         return cast(_T, value)
+    return _build_alone(name, key, build, keep=True)
+
+
+def _build_alone(name: str, key: _Key, build: Callable[[], _T], *, keep: bool) -> _T:
     if _failures.get(key):
         raise FulltextSearchBusy(COUNTS_BUSY_MESSAGE)
     with _locks_guard:
@@ -72,7 +77,7 @@ def release_counts(name: str, build: Callable[[], _T]) -> _T:
     if not build_lock.acquire(timeout=wait):
         raise FulltextSearchBusy(COUNTS_BUSY_MESSAGE)
     try:
-        value = _values.get(key)
+        value = _values.get(key) if keep else None
         if value is not None:
             return cast(_T, value)
         if _failures.get(key):
@@ -83,7 +88,8 @@ def release_counts(name: str, build: Callable[[], _T]) -> _T:
             except SQLAlchemyError:
                 _failures.set(key, True)
                 raise
-        _values.set(key, built)
+        if keep:
+            _values.set(key, built)
         return built
     finally:
         build_lock.release()

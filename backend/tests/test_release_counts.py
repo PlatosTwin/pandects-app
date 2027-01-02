@@ -24,10 +24,9 @@ class ReleaseCountTests(MainRoutesTestCase):
         self.addCleanup(counts_module.clear_release_counts)
         self.enterContext(patch.object(counts_module, "_REQUEST_WAIT_SECONDS", 0.05))
 
-    def _serve(self, release: str) -> None:
-        self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version", return_value={
-            "hash": release * 64, "dump_ts": f"release-{release}",
-        }))
+    def _serve(self, release: str | None) -> None:
+        version = {"hash": release * 64, "dump_ts": f"release-{release}"} if release else None
+        self.enterContext(patch("backend.services.dumps.fetch_latest_dump_version", return_value=version))
 
     def _request(self) -> Any:
         context = self.app.test_request_context("/v1/sections")
@@ -79,6 +78,43 @@ class ReleaseCountTests(MainRoutesTestCase):
             first.join(10)
             self.assertEqual(self.client.get("/v1/taxonomy/counts").status_code, 200)
             build.assert_called_once()
+
+    def test_one_request_builds_at_a_time_while_the_release_is_unknown(self) -> None:
+        self._serve(None)
+        building, finish = Event(), Event()
+
+        def slow() -> list[str]:
+            building.set()
+            _ = finish.wait(10)
+            return []
+
+        route = "backend.services.taxonomy_service._ineligible_agreements_with_sections"
+        with patch(route, side_effect=slow) as build:
+            first = Thread(target=lambda: self.app.test_client().get("/v1/taxonomy/counts"))
+            first.start()
+            self.addCleanup(first.join)
+            self.addCleanup(finish.set)
+            self.assertTrue(building.wait(10))
+            busy = self.client.get("/v1/taxonomy/counts")
+            self.assertEqual(busy.status_code, 503)
+            self.assertEqual(busy.headers["Retry-After"], "5")
+            build.assert_called_once()
+            finish.set()
+            first.join(10)
+            # The data can change before the next request, so nobody shares the counts.
+            later = self.client.get("/v1/taxonomy/counts")
+            self.assertEqual(later.status_code, 200)
+            self.assertEqual(later.headers["Cache-Control"], "no-store")
+            self.assertEqual(build.call_count, 2)
+
+    def test_a_request_builds_once_while_the_release_is_unknown(self) -> None:
+        self._serve(None)
+        self._request()
+        build = MagicMock(return_value={"a": 1})
+        for _ in range(2):
+            self.assertEqual(release_counts("n", build), {"a": 1})
+        build.assert_called_once()
+        self.assertIsNone(known_release_counts("n"))
 
     def test_the_warming_thread_waits_for_a_request_that_builds(self) -> None:
         building, finish = Event(), Event()
