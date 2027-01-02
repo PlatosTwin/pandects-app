@@ -4,7 +4,7 @@ import { useAccountData } from "@/hooks/use-account-data";
 import { useAuth } from "@/hooks/use-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { toast } from "@/hooks/use-toast";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
 import { createApiKey, permanentlyDeleteApiKey, revokeApiKey } from "@/lib/auth-api";
 import type { ApiKeySummary, UsagePeriod } from "@/lib/auth-types";
 import { trackEvent } from "@/lib/analytics";
@@ -41,7 +41,7 @@ function AccountPage() {
   const accountDataError = account.keysError;
   const accountDataLoading = account.loading;
   const reloadAccountData = account.reload;
-  const { reloadAfterKeyChange } = account;
+  const { invalidate, reloadAfterKeyChange } = account;
 
   const [newKeyName, setNewKeyName] = useState("");
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
@@ -154,6 +154,8 @@ function AccountPage() {
       setRevealedKey(created.api_key_plaintext);
       await reloadAfterKeyChange();
     } catch (err) {
+      // The key can exist although its answer was lost. Show it before a second try.
+      if (isApiError(err) && err.isNetworkError) void invalidate();
       toast({
         title: "Failed to create API key",
         description: errorMessage(err, "Please try again."),
@@ -161,7 +163,7 @@ function AccountPage() {
     } finally {
       setApiKeysPending(false);
     }
-  }, [reloadAfterKeyChange, newKeyName]);
+  }, [invalidate, reloadAfterKeyChange, newKeyName]);
 
   return (
     <AccountShell

@@ -3,6 +3,7 @@ import type { components } from "@shared/api.gen";
 import { buildAgreementHref, withExcerpt } from "@/lib/agreement-links";
 import { isApiError } from "@/lib/api/client";
 import type { Favorite, FavoriteTag } from "@/lib/favorites-api";
+import { searchText } from "@/lib/normalized-matches";
 
 import type { AgreementMetadata, FavoriteFilters, Filter } from "./types";
 
@@ -11,6 +12,10 @@ export function noteConflict(error: unknown): Favorite | null {
   if (!isApiError(error) || error.code !== "note_conflict") return null;
   return (JSON.parse(error.bodyText) as components["schemas"]["FavoriteNoteConflict"]).favorite;
 }
+
+// Name limits of the API (backend/schemas/favorites.py).
+export const MAX_PROJECT_NAME_LENGTH = 120;
+export const MAX_TAG_NAME_LENGTH = 64;
 
 type Label = Pick<FavoriteTag, "name" | "color">;
 
@@ -22,14 +27,6 @@ export function changedLabel(before: Label, after: Label): Partial<Label> {
   };
 }
 
-/**
- * Focus a control after the focused one was removed. Focus that moved elsewhere stays there,
- * and so does the page: the user can have scrolled on while a save ran.
- */
-export function restoreFocus(find: () => HTMLElement | null | undefined) {
-  setTimeout(() => { if (document.activeElement === document.body) find()?.focus({ preventScroll: true }); });
-}
-
 /** Where focus goes when a favorite's row is removed: the next row, the previous one, or the page. */
 export function besideSavedRow(favoriteId: string): HTMLElement | null {
   const rows = Array.from(document.querySelectorAll<HTMLElement>("[data-saved-row]"));
@@ -37,7 +34,7 @@ export function besideSavedRow(favoriteId: string): HTMLElement | null {
   const at = rows.findIndex(isThis);
   if (at < 0) return null;
   const row = rows.slice(at).find((next) => !isThis(next)) ?? rows[at - 1];
-  return row?.querySelector<HTMLElement>('[aria-label="Remove favorite"], [aria-label="Remove"]')
+  return row?.querySelector<HTMLElement>("[data-remove-saved]")
     ?? document.querySelector("main");
 }
 
@@ -72,15 +69,15 @@ export function filterFavorites(
     activeProjectId: string | null;
     filter: Filter;
     filters: FavoriteFilters;
-    agreementByUuid: Record<string, AgreementMetadata | null>;
+    agreementByUuid: Partial<Record<string, AgreementMetadata | null>>;
   },
 ): Favorite[] {
   const yearMin = filters.yearMin.trim() ? Number(filters.yearMin) : null;
   const yearMax = filters.yearMax.trim() ? Number(filters.yearMax) : null;
   const sizeMin = filters.sizeMinUsd.trim() ? Number(filters.sizeMinUsd) : null;
   const sizeMax = filters.sizeMaxUsd.trim() ? Number(filters.sizeMaxUsd) : null;
-  const targetQ = filters.target.trim().toLowerCase();
-  const acquirerQ = filters.acquirer.trim().toLowerCase();
+  const targetQ = searchText(filters.target);
+  const acquirerQ = searchText(filters.acquirer);
 
   return favorites.filter((fav) => {
     if (activeProjectId !== null && !belongsToProject(fav, activeProjectId)) return false;
@@ -93,21 +90,10 @@ export function filterFavorites(
     const agreement = fav.agreement_uuid
       ? (agreementByUuid[fav.agreement_uuid] ?? null)
       : null;
-    const ctxTarget = (
-      agreement?.target ??
-      (typeof fav.context?.target === "string" ? (fav.context.target as string) : "")
-    )
-      .toString()
-      .toLowerCase();
-    const ctxAcquirer = (
-      agreement?.acquirer ??
-      (typeof fav.context?.acquirer === "string" ? (fav.context.acquirer as string) : "")
-    )
-      .toString()
-      .toLowerCase();
-
-    if (targetQ && !ctxTarget.includes(targetQ)) return false;
-    if (acquirerQ && !ctxAcquirer.includes(acquirerQ)) return false;
+    const target = agreement?.target ?? contextString(fav, "target") ?? "";
+    const acquirer = agreement?.acquirer ?? contextString(fav, "acquirer") ?? "";
+    if (targetQ && !searchText(target).includes(targetQ)) return false;
+    if (acquirerQ && !searchText(acquirer).includes(acquirerQ)) return false;
 
     if (yearMin !== null || yearMax !== null) {
       const year = agreement?.year ?? null;
@@ -156,7 +142,7 @@ export function favoriteHref(fav: Favorite, from: string = "/favorites"): string
 
 export function favoriteHeading(
   fav: Favorite,
-  agreement: AgreementMetadata | null,
+  agreement: AgreementMetadata | null | undefined,
 ): string {
   const ctxTarget =
     agreement?.target ??

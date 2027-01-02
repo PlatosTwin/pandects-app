@@ -25,7 +25,7 @@ describe("NavBetaBadge", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Read beta notice" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog.textContent).toContain("Beta Notice");
+    expect(dialog.textContent).toContain("Beta notice");
 
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     await vi.waitFor(() => {

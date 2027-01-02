@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { useIsMobile } from "@/hooks/use-mobile";
 import { withDescendantIds } from "@/lib/clause-type-index";
 import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
+import { normalizeForTaxonomySearch, taxonomyPattern } from "@/lib/taxonomy-search";
 
 type TreeValue = ClauseTypeTree[string];
 
@@ -106,22 +107,21 @@ interface LeafMatch {
 
 function searchLeaves(
   tree: ClauseTypeTree,
-  query: string,
+  pattern: RegExp | null,
   path: string[] = [],
   chain: TreeValue[] = [],
 ): LeafMatch[] {
-  const needle = query.toLowerCase();
   const matches: LeafMatch[] = [];
   for (const [key, value] of Object.entries(tree)) {
     if (isLeaf(value)) {
       const id = nodeIdOf(value);
-      if (id && ([...path, key].join(" ").toLowerCase().includes(needle) || id.toLowerCase().includes(needle))) {
+      if (id && [[...path, key].join(" "), id].some((text) => pattern?.test(normalizeForTaxonomySearch(text)))) {
         matches.push({ key, id, path, chain: [...chain, value] });
       }
     } else {
       const children = childrenOf(value);
       if (children) {
-        matches.push(...searchLeaves(children, query, [...path, key], [...chain, value]));
+        matches.push(...searchLeaves(children, pattern, [...path, key], [...chain, value]));
       }
     }
   }
@@ -135,6 +135,7 @@ export interface NestedCheckboxTreeProps {
   labelById?: Record<string, string>;
   /** Plural noun for placeholders, e.g. "clause types" or "tax clause types". */
   noun: string;
+  isLoading?: boolean;
   /** Clears the whole selection. */
   onClear?: () => void;
   onDone?: () => void;
@@ -154,6 +155,7 @@ export function NestedCheckboxTree({
   onToggle,
   labelById,
   noun,
+  isLoading = false,
   onClear,
   onDone,
   taxonomyHref,
@@ -172,7 +174,7 @@ export function NestedCheckboxTree({
     [data, selectedValues],
   );
   const hits = useMemo(
-    () => (searchTerm.trim() ? searchLeaves(data, searchTerm.trim()) : []),
+    () => (searchTerm.trim() ? searchLeaves(data, taxonomyPattern(searchTerm)) : []),
     [data, searchTerm],
   );
   const matches = hits.filter(({ path }) => !folded.has(path[0]));
@@ -325,8 +327,14 @@ export function NestedCheckboxTree({
         ) : null}
       </div>
 
+      <p role="status" className="sr-only">
+        {searchTerm.trim() && !isLoading ? (hits.length === 1 ? "1 match" : `${hits.length} matches`) : ""}
+      </p>
+
       <div id={listId} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
-        {searchTerm.trim() ? (
+        {isLoading ? (
+          <p className="px-2 py-6 text-center text-sm text-muted-foreground">Loading {noun}…</p>
+        ) : searchTerm.trim() ? (
           hits.length === 0 ? (
             <p className="px-2 py-6 text-center text-sm text-muted-foreground">
               No {noun} match “{searchTerm.trim()}”.
@@ -464,7 +472,6 @@ export interface NestedCheckboxFilterProps extends Omit<NestedCheckboxTreeProps,
   label: string;
   /** Text when nothing is selected, e.g. "Choose clause types". */
   placeholder: string;
-  isLoading?: boolean;
   disabled?: boolean;
   className?: string;
   triggerClassName?: string;
@@ -510,7 +517,7 @@ export function NestedCheckboxFilter({
     </button>
   );
 
-  const tree = <NestedCheckboxTree {...treeProps} onDone={() => setOpen(false)} className="min-h-0 flex-auto" />;
+  const tree = <NestedCheckboxTree {...treeProps} isLoading={isLoading} onDone={() => setOpen(false)} className="min-h-0 flex-auto" />;
   // Radix handles Escape before the search input can clear its text.
   const onEscapeKeyDown = (event: globalThis.KeyboardEvent) => {
     if (event.target instanceof HTMLInputElement && event.target.type === "text" && event.target.value) {

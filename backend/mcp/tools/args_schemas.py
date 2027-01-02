@@ -3,8 +3,9 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any, cast
 
-from marshmallow import EXCLUDE, Schema, fields as ma_fields, validate
+from marshmallow import Schema, ValidationError, fields as ma_fields, validate
 
+from backend.core.pagination import MAX_PAGING_VALUE
 from backend.mcp.tools.constants import (
     _FEEDBACK_CATEGORY_VALUES,
     _FEEDBACK_SEVERITY_VALUES,
@@ -23,6 +24,19 @@ from backend.schemas.public_api import (
     AgreementsIndexArgsSchema,
 )
 from backend.schemas.sections import SectionsArgsSchema, counsel_list_field, taxonomy_id_field
+
+
+_MAX_FOCUS_TERMS = 20
+_MAX_FOCUS_TERM_LENGTH = 200
+
+
+# A function, not a Length: the input schema of search_sections has no room for more.
+def _validate_focus_terms(terms: list[str]) -> None:
+    """Each term is a search through the whole text of each section."""
+    if len(terms) > _MAX_FOCUS_TERMS or any(len(term) > _MAX_FOCUS_TERM_LENGTH for term in terms):
+        raise ValidationError(
+            f"Pass at most {_MAX_FOCUS_TERMS} terms of up to {_MAX_FOCUS_TERM_LENGTH} characters each."
+        )
 
 
 class McpSectionsArgsSchema(SectionsArgsSchema):
@@ -48,10 +62,12 @@ class McpSectionsArgsSchema(SectionsArgsSchema):
     snippet_focus_terms = ma_fields.List(
         ma_fields.Str(),
         load_default=list,
+        validate=_validate_focus_terms,
         metadata={
             "description": (
-                "Terms used to centre each snippet, as in get_section_snippet. Only "
-                "applies when include_snippet is true."
+                "Terms to center each snippet on, as in get_section_snippet. Without them, a "
+                "snippet centers on text_query, or with standard_id alone on the words that "
+                "the label rests on. Only applies when include_snippet is true."
             ),
         },
     )
@@ -92,11 +108,10 @@ class McpAgreementTrendsArgsSchema(Schema):
         load_default=list(_TRENDS_SECTIONS_DEFAULT),
         metadata={
             "description": (
-                "Subset of trend sections to return. Valid values: ownership, "
-                "target_industries, pairings, naics_catalog. Defaults to "
-                "[ownership, target_industries]. pairings (every industry-by-industry "
-                "cell) and naics_catalog (the full NAICS hierarchy) are large; request "
-                "them explicitly, or call get_naics_catalog for the catalog."
+                "Trend sections to return: ownership (the default), target_industries, pairings "
+                "(every industry-by-industry cell), and naics_catalog (the full NAICS hierarchy, as in "
+                "get_naics_catalog). target_industries and pairings have over a thousand rows of 100 to "
+                "200 characters each. Narrow target_industries with year_min and year_max."
             ),
         },
     )
@@ -146,14 +161,14 @@ _TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS: dict[str, Any] = {
 class McpAgreementTaxClausesArgsSchema(Schema):
     agreement_uuid = ma_fields.Str(required=True)
     tax_standard_id = ma_fields.List(taxonomy_id_field(), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
-    page = ma_fields.Int(load_default=1, validate=validate.Range(min=1))
+    page = ma_fields.Int(load_default=1, validate=validate.Range(min=1, max=MAX_PAGING_VALUE))
     page_size = ma_fields.Int(load_default=25, validate=validate.Range(min=1, max=200))
 
 
 class McpSectionTaxClausesArgsSchema(Schema):
     section_uuid = ma_fields.Str(required=True)
     tax_standard_id = ma_fields.List(taxonomy_id_field(), **_TAX_CLAUSE_STANDARD_ID_FIELD_KWARGS)
-    page = ma_fields.Int(load_default=1, validate=validate.Range(min=1))
+    page = ma_fields.Int(load_default=1, validate=validate.Range(min=1, max=MAX_PAGING_VALUE))
     page_size = ma_fields.Int(load_default=25, validate=validate.Range(min=1, max=200))
 
 
@@ -161,7 +176,7 @@ class McpListAgreementSectionsArgsSchema(Schema):
     agreement_uuid = ma_fields.Str(required=True)
     standard_id = ma_fields.List(taxonomy_id_field(), load_default=[])
     include_standard_ids = ma_fields.Bool(load_default=True)
-    page = ma_fields.Int(load_default=1)
+    page = ma_fields.Int(load_default=1, validate=validate.Range(max=MAX_PAGING_VALUE))
     page_size = ma_fields.Int(load_default=25)
     sort_by = ma_fields.Str(
         load_default="document_order",
@@ -191,6 +206,16 @@ class McpBatchAgreementSectionsArgsSchema(Schema):
 
 class McpSearchAgreementsExtraArgsSchema(Schema):
     any_counsel = counsel_list_field()
+    sort_by = ma_fields.Str(
+        load_default="year",
+        validate=validate.OneOf(["year", "target", "acquirer", "value"]),
+        metadata={
+            "description": (
+                "`value` sorts by transaction_price_total, with missing values last in either "
+                "direction, and adds that field and deal_status to each row."
+            )
+        },
+    )
 
 
 _SEARCH_AGREEMENTS_FIELDS_KWARGS: dict[str, Any] = {
@@ -327,6 +352,12 @@ class McpFilterOptionsArgsSchema(Schema):
         ma_fields.List(
             ma_fields.Str(validate=validate.OneOf(list(_FILTER_OPTIONS_FIELDS))),
             load_default=[],
+            metadata={
+                "description": (
+                    "Groups to return. Omit for every group except the long name lists (targets, "
+                    "acquirers, target_counsels, acquirer_counsels), which you request by name."
+                ),
+            },
         ),
     )
 
@@ -334,7 +365,11 @@ class McpFilterOptionsArgsSchema(Schema):
 class McpSuggestClauseFamiliesArgsSchema(Schema):
     concept = ma_fields.Str(
         required=True,
-        validate=validate.Regexp(r"\s*\S", error="Provide a nonblank clause concept."),
+        # The concept is compared with every clause type, and the time grows with its length.
+        validate=[
+            validate.Regexp(r"\s*\S", error="Provide a nonblank clause concept."),
+            validate.Length(max=300),
+        ],
         metadata={"description": "Plain-English M&A legal concept or clause type, e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee', 'tax-free reorganization'."},
     )
     taxonomy = ma_fields.Str(
@@ -351,7 +386,7 @@ class McpSuggestClauseFamiliesArgsSchema(Schema):
 
 class McpSectionSnippetArgsSchema(Schema):
     section_uuid = ma_fields.Str(required=True, validate=validate.Length(min=1))
-    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[])
+    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[], validate=_validate_focus_terms)
     max_chars = ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200))
 
 
@@ -361,7 +396,7 @@ class McpBatchSectionSnippetsArgsSchema(Schema):
         required=True,
         validate=validate.Length(min=1, max=20),
     )
-    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[])
+    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[], validate=_validate_focus_terms)
     max_chars = ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200))
 
 
@@ -375,17 +410,15 @@ class McpBatchSectionsArgsSchema(Schema):
 
 
 class McpCounselCatalogArgsSchema(Schema):
-    """get_counsel_catalog arguments.
-
-    The advertised input schema is written by hand in the tool spec. Unknown keys
-    and null values are accepted and ignored, as the tool always did.
-    """
-
-    class Meta:
-        unknown = EXCLUDE
+    """get_counsel_catalog arguments. The advertised input schema is written by hand in the tool spec."""
 
     query = ma_fields.Str(allow_none=True, load_default=None)
-    limit = ma_fields.Int(strict=True, allow_none=True, load_default=None, validate=validate.Range(min=1))
+    limit = ma_fields.Int(
+        strict=True,
+        allow_none=True,
+        load_default=None,
+        validate=validate.Range(min=1, max=MAX_PAGING_VALUE),
+    )
 
 
 @lru_cache(maxsize=1)

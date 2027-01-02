@@ -9,6 +9,7 @@ from sqlalchemy import Column, Integer, MetaData, String, Table, asc, desc, or_
 from backend.core.deps import AccessContextProtocol, AgreementsDeps
 from backend.core.pagination import (
     AUTHENTICATED_MAX_PAGE_SIZE,
+    XML_MAX_PAGE_SIZE,
     clamp_page_size,
     search_max_page_size,
 )
@@ -53,6 +54,18 @@ def served_agreements_query(deps: AgreementsDeps, *columns: Any) -> Any:
     )
 
 
+def served_counsel_ids(deps: Any) -> Any:
+    """The firms that at least one served agreement names, for an ``in_`` filter.
+
+    ``counsel`` also holds rows that no served agreement names, such as the old
+    row of a folded spelling. The catalogs must not offer them as filter values.
+    """
+    links = deps.AgreementCounsel
+    return served_agreements_query(deps, links.counsel_id).join(
+        links, links.agreement_uuid == deps.Agreements.agreement_uuid
+    )
+
+
 def section_exists_filter(deps: AgreementsDeps, section_uuid: str) -> Any:
     """True for an agreement whose served XML version holds the section ``section_uuid``.
 
@@ -83,7 +96,10 @@ def list_agreements(
     parsed_args: AgreementsBulkArgsPayload,
 ) -> dict[str, object]:
     include_xml = parsed_args["include_xml"]
-    page_size = clamp_page_size(parsed_args["page_size"], max_page_size=AUTHENTICATED_MAX_PAGE_SIZE)
+    page_size = clamp_page_size(
+        parsed_args["page_size"],
+        max_page_size=XML_MAX_PAGE_SIZE if include_xml else AUTHENTICATED_MAX_PAGE_SIZE,
+    )
     after_agreement_uuid = decode_agreements_cursor(parsed_args["cursor"])
 
     agreements = deps.Agreements

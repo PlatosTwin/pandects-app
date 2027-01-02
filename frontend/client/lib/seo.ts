@@ -6,8 +6,18 @@ import {
 } from "@shared/seo-helpers.mjs";
 
 export function applySeoForLocation(pathname: string, search = ""): void {
-  const origin = window.location.origin;
-  applySeo(getSeoForPath(pathname, search, origin));
+  const seo = getSeoForPath(pathname, search, window.location.origin);
+  // The build adds facts to the served head that this code does not have, such
+  // as the dataset release. Keep a head that already belongs to this address.
+  const served = (selector: string, attribute: string) =>
+    document.head.querySelector(selector)?.getAttribute(attribute);
+  if (
+    // The served address names the public host and has the id in lowercase.
+    served('link[rel="canonical"]', "href")?.endsWith(new URL(seo.canonical).pathname.toLowerCase()) &&
+    // Only the served page knows if an agreement belongs in search results.
+    (served('meta[name="robots"]', "content") === seo.robots || pathname.startsWith("/agreements/"))
+  ) return;
+  applySeo(seo);
 }
 
 export function getSeoForPath(pathname: string, search: string, origin: string): SeoHtmlFields {

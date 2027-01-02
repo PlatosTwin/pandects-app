@@ -5,18 +5,19 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type Query } from "@tanstack/react-query";
 import { DraftOwnerContext } from "@/hooks/use-draft-owner";
 import { toast } from "@/hooks/use-toast";
 import { isApiError, onRefusedChange } from "@/lib/api/client";
 import { writeLocalStorage } from "@/lib/storage";
 import type { AuthUser } from "@/lib/auth-types";
 import { clearSessionToken, getSessionToken } from "@/lib/auth-session";
-import { fetchMe, logoutSession } from "@/lib/auth-api";
+import { fetchMe, logoutSession } from "@/lib/session-api";
 import { authSessionTransport } from "@/lib/auth-transport";
 import { isAuthWakeupError, withAuthWakeRetry } from "@/lib/auth-wake";
 
@@ -35,7 +36,7 @@ interface AuthContextValue {
   endedPath?: string;
   refresh: () => Promise<void>;
   retrySession: () => Promise<void>;
-  logout: (reason?: "account-deleted") => void;
+  logout: (reason?: "session-ended") => void;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
@@ -63,14 +64,19 @@ const showSessionEnded = () => toast({
   duration: Infinity,
 }).dismiss;
 
+// The same URL can return a preview or full text, and different page sizes.
+const dependsOnAccess = (query: Query) => query.meta?.dependsOnAccess === true;
+/** Search results that a guest got already. To load them again can only lose them. */
+const isGuestPage = ({ state }: Query) =>
+  state.status !== "error" && (state.data as { access?: { tier?: string } } | undefined)?.access?.tier === "anonymous";
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const transport = authSessionTransport();
 
-  // The same URL can return a preview or full text, and different page sizes.
-  const resetAccessQueries = useCallback(() => {
+  const resetAccessQueries = useCallback((failedOnly = false) => {
     void queryClient.resetQueries({
-      predicate: (query) => query.meta?.dependsOnAccess === true,
+      predicate: (query) => dependsOnAccess(query) && (!failedOnly || query.state.status === "error"),
     });
   }, [queryClient]);
   const initialToken = transport === "bearer" ? getSessionToken() : null;
@@ -96,6 +102,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     tabPhase.current = phase;
     setTabCheck(phase);
   }, []);
+  // The page's own check failed, and no other tab changed the cookie since. The
+  // page then stays as it is until an answer comes, and keeps what it loaded.
+  const ownCheckFailed = useRef(false);
+  // One failed check may start one timer. The timer's own check starts no other,
+  // until a page load, another tab, or a new connection allows it again.
+  const timerAllowed = useRef(true);
+  const [timer, setTimer] = useState<{ delay: number } | null>(null);
+  const checkFailed = useCallback((error: unknown) => {
+    markTab("failed");
+    setStatus((last) => last === "authenticated" ? last : "unavailable");
+    if (!timerAllowed.current) return;
+    timerAllowed.current = false;
+    // Another origin cannot read Retry-After. The server never asks for more than a minute.
+    setTimer({ delay: isApiError(error) && error.status === 429 ? 60_000 : 5_000 });
+  }, [markTab]);
   // The page of a refused change, until its session check ends. A confirmed 401
   // then keeps that page and its unsaved text. AppLayout ends this on another page.
   const refusedOn = useRef<string | null>(null);
@@ -126,6 +147,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (apply: (update: () => void) => void, afterLogin = false) => {
       const current = Symbol();
       request.current = current;
+      timerAllowed.current = true;
       const token = transport === "bearer" ? getSessionToken() : null;
       apply(() => {
         markTab(null);
@@ -162,14 +184,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (current === request.current) {
           if (isApiError(error) && error.status === 401) apply(clearSession);
           else apply(() => {
-            setStatus("unavailable");
+            checkFailed(error);
+            // After a sign-in, the sign-in page offers its own retry.
+            if (afterLogin) markTab(null);
+            ownCheckFailed.current = true;
             setWakePending(false);
           });
         }
         if (afterLogin) throw error;
       }
     },
-    [clearSession, markTab, releasePage, transport],
+    [checkFailed, clearSession, markTab, releasePage, transport],
   );
 
   const reload = useCallback(async () => {
@@ -195,37 +220,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // would discard unsaved notes and one-time key dialogs on browser Back.
   const recheck = useCallback(async (changedTab = false) => {
     if (!changedTab && tabPhase.current) return;
+    const own = changedTab && ownCheckFailed.current;
+    // A page's own retry can also land while the page hydrates. See `load`.
+    const apply = own ? startTransition : (update: () => void) => update();
     if (changedTab) {
-      markTab("checking");
-      if (!user) setStatus("loading");
-      setWakePending(false);
+      apply(() => {
+        markTab("checking");
+        if (status === "anonymous") setStatus("loading");
+        setWakePending(false);
+      });
     } else if (status === "loading" || status === "unavailable") return reload();
     const current = Symbol();
     request.current = current;
     try {
       const me = await withAuthWakeRetry(fetchMe);
       if (current !== request.current) return;
-      markTab(null);
-      releasePage();
-      if (me.user.id === user?.id) return;
-      setUser(me.user);
-      setStatus("authenticated");
-      resetAccessQueries();
+      apply(() => {
+        markTab(null);
+        releasePage();
+        if (me.user.id === user?.id) return;
+        setUser(me.user);
+        setStatus("authenticated");
+      });
+      if (me.user.id !== user?.id) resetAccessQueries(own);
     } catch (error) {
       if (current !== request.current) return;
       if (!isApiError(error) || error.status !== 401) {
         if (!ended) refusedOn.current = null;
-        if (changedTab) {
-          markTab("failed");
-          if (!user) setStatus("unavailable");
-        }
+        if (changedTab) apply(() => checkFailed(error));
         return;
       }
       if (refusedOn.current && user && !changedTab) return setEnded({ path: refusedOn.current });
-      clearSession();
-      if (user) resetAccessQueries();
+      apply(clearSession);
+      // A guest keeps the place in the preview while it loads again.
+      if (own) void queryClient.invalidateQueries({ predicate: (query) => dependsOnAccess(query) && !isGuestPage(query) });
+      else if (user || changedTab) resetAccessQueries();
     }
-  }, [clearSession, ended, markTab, releasePage, reload, resetAccessQueries, status, user]);
+  }, [checkFailed, clearSession, ended, markTab, queryClient, releasePage, reload, resetAccessQueries, status, user]);
 
   const retryTab = useCallback(() => {
     if (tabPhase.current === "failed") void recheck(true);
@@ -236,10 +267,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { request.current = null; };
   }, [load]);
 
+  // A paused account waits for an event or its button.
+  const timedCheck = useEffectEvent(() => { if (!user) retryTab(); });
+  useEffect(() => {
+    if (!timer) return;
+    const id = setTimeout(timedCheck, timer.delay);
+    return () => clearTimeout(id);
+  }, [timer]);
+
   useEffect(() => {
     if (transport !== "cookie") return;
     const changed = (event: StorageEvent) => {
       if (event.key !== SESSION_CHANGE) return;
+      ownCheckFailed.current = false;
+      timerAllowed.current = true;
       // Another tab can change the cookie before the first check ever succeeds.
       setDrafts((old) => old.owner === undefined ? { ...old, key: old.key + 1 } : old);
       if (event.newValue?.startsWith("logout:")) {
@@ -250,17 +291,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
     const restored = (event: PageTransitionEvent) => {
-      if (event.persisted) void recheck();
+      if (!event.persisted) return;
+      // A frozen page gets no storage events, so the cookie can be another one.
+      ownCheckFailed.current = false;
+      void recheck(tabPhase.current !== null);
+    };
+    // The event can come before the connection works, so a failure gets a timer.
+    const connected = () => {
+      timerAllowed.current = true;
+      retryTab();
+    };
+    // A return to the tab fires both events, and offline a check fails at once.
+    let lastReturn = 0;
+    const returned = () => {
+      if (document.hidden || Date.now() - lastReturn < 1_000) return;
+      lastReturn = Date.now();
+      retryTab();
     };
     window.addEventListener("storage", changed);
     window.addEventListener("pageshow", restored);
-    window.addEventListener("online", retryTab);
-    window.addEventListener("focus", retryTab);
+    window.addEventListener("online", connected);
+    window.addEventListener("focus", returned);
+    document.addEventListener("visibilitychange", returned);
     return () => {
       window.removeEventListener("storage", changed);
       window.removeEventListener("pageshow", restored);
-      window.removeEventListener("online", retryTab);
-      window.removeEventListener("focus", retryTab);
+      window.removeEventListener("online", connected);
+      window.removeEventListener("focus", returned);
+      document.removeEventListener("visibilitychange", returned);
     };
   }, [clearSession, recheck, resetAccessQueries, retryTab, transport]);
 
@@ -288,9 +346,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, [recheck, transport, user]);
 
-  const logout = useCallback(async (reason?: "account-deleted") => {
-    // Account deletion already revoked the session and cleared both cookies.
-    if (transport === "cookie" && reason !== "account-deleted") {
+  const logout = useCallback(async (reason?: "session-ended") => {
+    // Account deletion and sign-out everywhere already ended the session.
+    if (transport === "cookie" && reason !== "session-ended") {
       // Wait for the cookie to clear before refetching public previews.
       try {
         await logoutSession();

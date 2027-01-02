@@ -4,12 +4,16 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import signal
 import subprocess
 import time
+import unicodedata
 import uuid
 from datetime import datetime, timedelta, timezone
+from html import escape
 from pathlib import Path
+from threading import Lock
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import Request
@@ -17,7 +21,11 @@ from urllib.request import Request
 from flask import abort, current_app
 
 from backend.core.config import SUPPORT_CONTACT_EMAIL
-from backend.core.runtime_utils import http_error_body, urlopen_read_bytes as _urlopen_read_bytes
+from backend.core.runtime_utils import (
+    constant_time_equal,
+    http_error_body,
+    urlopen_read_bytes as _urlopen_read_bytes,
+)
 
 
 def is_deleted_account_email(email: object) -> bool:
@@ -168,12 +176,18 @@ def verify_zitadel_signature(*, raw_body: bytes, signature_header: str | None) -
         signed_payload,
         hashlib.sha256,
     ).hexdigest()
-    return hmac.compare_digest(computed, signature)
+    return constant_time_equal(computed, signature)
 
 
 # Well under gunicorn's 60 s worker timeout, so a hung render frees its thread
 # with a 503 before the worker is killed.
 EMAIL_RENDER_TIMEOUT_SECONDS = 20
+# One render takes about 100 MB and several seconds of the machine's only CPU.
+_EMAIL_RENDER_WAIT_SECONDS = 10
+_render_turn = Lock()
+# The latest renders, without the links, by template and other values.
+_RENDERED_EMAILS_KEPT = 32
+_rendered_emails: dict[tuple[str, tuple[tuple[str, str], ...]], tuple[str, str]] = {}
 
 
 def _emails_workspace_dir() -> Path:
@@ -183,7 +197,36 @@ def _emails_workspace_dir() -> Path:
 def render_react_email_template(
     *, template_name: str, props: dict[str, str]
 ) -> tuple[str, str]:
-    """Return the template's (html, plain text)."""
+    """Return the template's (html, plain text).
+
+    The link differs in every message and the other values rarely do. So the process
+    keeps each render with a marker in place of each link, and starts Node only once.
+    """
+    links = {name: value for name, value in props.items() if name.endswith("_URL")}
+    markers = {name: f"https://email-link.invalid/{name}" for name in links}
+    key = (template_name, tuple(sorted((k, v) for k, v in props.items() if k not in links)))
+    rendered = _rendered_emails.get(key)
+    if rendered is None:
+        if not _render_turn.acquire(timeout=_EMAIL_RENDER_WAIT_SECONDS):
+            abort(503, description="Email rendering is busy right now.")
+        try:
+            rendered = _rendered_emails.get(key)
+            if rendered is None:
+                rendered = _run_email_render(template_name, {**props, **markers})
+                while len(_rendered_emails) >= _RENDERED_EMAILS_KEPT:
+                    del _rendered_emails[next(iter(_rendered_emails))]
+                _rendered_emails[key] = rendered
+        finally:
+            _render_turn.release()
+    html, text = rendered
+    for name, link in links.items():
+        # React writes the same five characters as entities.
+        html = html.replace(markers[name], escape(link, quote=True))
+        text = text.replace(markers[name], link)
+    return html, text
+
+
+def _run_email_render(template_name: str, props: dict[str, str]) -> tuple[str, str]:
     emails_dir = _emails_workspace_dir()
     tsx_bin = emails_dir / "node_modules" / ".bin" / "tsx"
     script_path = emails_dir / "scripts" / "render-template.ts"
@@ -356,12 +399,75 @@ def send_pandects_auth_email(
     send_resend_html_email(to_email=to_email, subject=subject, html=html, text=text)
 
 
+def send_account_exists_email(*, to_email: str) -> None:
+    """Tell the owner of a verified account that a sign-up used its address."""
+    site = frontend_base_url()
+    html, text = render_react_email_template(
+        template_name="account-exists",
+        props={
+            "LOGIN_URL": f"{site}/login",
+            "RESET_URL": f"{site}/reset-password",
+            "YEAR": str(time.gmtime().tm_year),
+        },
+    )
+    send_resend_html_email(
+        to_email=to_email, subject="You already have an account", html=html, text=text
+    )
+
+
+def send_security_notice_email(*, to_email: str, title: str, message: str) -> None:
+    """Tell the owner of an account about a change that an intruder would make."""
+    html, text = render_react_email_template(
+        template_name="security-notice",
+        props={
+            "TITLE": title,
+            "MESSAGE": message,
+            "RESET_URL": f"{frontend_base_url()}/reset-password",
+            "YEAR": str(time.gmtime().tm_year),
+        },
+    )
+    send_resend_html_email(to_email=to_email, subject=title, html=html, text=text)
+
+
 _WELCOME_DELAY_MINUTES = 7
+_MAX_GREETING_NAME_LENGTH = 40
+
+
+# Apostrophes, hyphens, middle dots, and the two joiners of Persian and Indic text.
+_NAME_JOINERS = "'\u2018\u2019-\u2010\u2011\u00b7\u30fb\u200c\u200d"
+# A degree such as LL.M. or Ph.D. has one letter on a side of each dot.
+_ADDRESS = re.compile(r"[@/:]|[^\W_]{2}[.\u3002\uff0e\uff61][^\W_]{2}")
+
+
+def _is_letter(ch: str) -> bool:
+    return unicodedata.category(ch)[0] in "LM"
+
+
+def _is_first_name(word: str) -> bool:
+    """Letters, with joiners between them. A dot only ends the word or an initial."""
+    core = word.rstrip(".,")
+    if "." in core and any(len(part) != 1 for part in core.split(".")):
+        return False
+    if not core or not _is_letter(core[-1]) or core[0] in "\u200c\u200d":
+        return False
+    return all(_is_letter(ch) or ch == "." or ch in _NAME_JOINERS for ch in core)
+
+
+def _greeting_name(full_name: str | None) -> str | None:
+    """The first name, or None when the text is no plain name, such as a web address.
+
+    Anyone can type any text as a name at sign-up. The email prints only the first
+    word, so the other words, such as a degree or a nickname, need no strict check.
+    """
+    words = full_name.split() if full_name else []
+    if not words or len(words[0]) > _MAX_GREETING_NAME_LENGTH or not _is_first_name(words[0]):
+        return None
+    return None if any(_ADDRESS.search(word) for word in words) else words[0].rstrip(",")
 
 
 def send_welcome_email(*, to_email: str, name: str | None) -> None:
     year = str(datetime.now(timezone.utc).year)
-    display_name = (name.strip().split()[0] if isinstance(name, str) and name.strip() else None) or "there"
+    display_name = _greeting_name(name) or "there"
     html, text = render_react_email_template(
         template_name="welcome",
         props={"NAME": display_name, "YEAR": year},

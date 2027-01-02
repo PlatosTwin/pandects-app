@@ -38,8 +38,8 @@ _SHARED: dict[str, str] = {
     "target_counsel": "Target-side law firms (get_counsel_catalog names).",
     "acquirer_counsel": "Acquirer-side law firms (get_counsel_catalog names).",
     "any_counsel": "Law firms on either side; use when the side is unknown.",
-    "target_industry": 'NAICS codes (e.g. "511"), not labels.',
-    "acquirer_industry": 'NAICS codes (e.g. "511"), not labels.',
+    "target_industry": 'NAICS codes; "62" includes 621-624.',
+    "acquirer_industry": 'NAICS codes; "62" includes 621-624.',
     "deal_status": "complete, pending, or cancelled.",
     "attitude": "friendly, unsolicited, or hostile.",
     "deal_type": "merger, stock_acquisition, asset_acquisition, membership_interest_purchase, or tender_offer.",
@@ -76,24 +76,24 @@ _PER_TOOL: dict[str, dict[str, str]] = {
     "list_agreements": {
         "standard_id": _AGREEMENT_STANDARD_ID,
         "fields": _AGREEMENT_FIELDS,
-        "cursor": "Cursor from the previous page.",
+        "cursor": "next_cursor of the previous page. Keep its filters.",
         "include_xml": "Include full agreement XML (large; needs agreements:read_fulltext).",
         "sort_by": "Sort key (default agreement_uuid). A cursor works only with the sort_by/sort_dir it came from.",
     },
     "search_sections": {
         "standard_id": (
-            "ma.* clause-family ids (suggest_clause_families, get_clause_taxonomy). Parents include "
+            "ma.* clause-family ids (suggest_clause_families). Parents include "
             "descendants; interpretation lists unknown ids. Labels cover part of the agreements."
         ),
         "text_query": (
-            "Literal, case-insensitive text (max 256 chars, 24 terms). `*` only at a word end "
-            "(max 4, stems of 3+ chars). Not semantic."
+            "Whole words in section bodies, not headings; ignores case and accents (max 256 chars, 24 "
+            "terms). `*` only at a word end: pandemic* finds pandemics (max 4, stems of 3+ chars)."
         ),
         "text_match_mode": "phrase keeps term order.",
         "metadata": "Extra fields. url: SEC filing.",
-        "include_xml": "Include full section XML (large).",
-        "include_snippet": "Add a snippet, matched_terms and monetary_values to each result.",
-        "snippet_focus_terms": "Snippet focus terms (default: text_query terms).",
+        "include_xml": "Full section XML (large).",
+        "include_snippet": "Add snippet, matched_terms and monetary_values.",
+        "snippet_focus_terms": "Default: text_query, else the words behind the label.",
         "snippet_max_chars": "120-1200 (default 400).",
     },
     "search_tax_clauses": {

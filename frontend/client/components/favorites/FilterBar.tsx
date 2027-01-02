@@ -132,7 +132,7 @@ export function FilterBar({
                     onChange({ ...filters, target: e.target.value })
                   }
                   placeholder="e.g. Acme"
-                  className="h-11 text-sm sm:h-8"
+                  className="h-11 sm:h-8"
                 />
               </label>
               <label className="space-y-1 text-xs">
@@ -144,7 +144,7 @@ export function FilterBar({
                     onChange({ ...filters, acquirer: e.target.value })
                   }
                   placeholder="e.g. Globex"
-                  className="h-11 text-sm sm:h-8"
+                  className="h-11 sm:h-8"
                 />
               </label>
               <div className="space-y-1 text-xs">
@@ -161,7 +161,7 @@ export function FilterBar({
                       onChange({ ...filters, yearMin: e.target.value })
                     }
                     placeholder="From"
-                    className="h-11 text-sm sm:h-8"
+                    className="h-11 sm:h-8"
                   />
                   <span aria-hidden="true">-</span>
                   <Input
@@ -175,7 +175,7 @@ export function FilterBar({
                       onChange({ ...filters, yearMax: e.target.value })
                     }
                     placeholder="To"
-                    className="h-11 text-sm sm:h-8"
+                    className="h-11 sm:h-8"
                   />
                 </div>
               </div>

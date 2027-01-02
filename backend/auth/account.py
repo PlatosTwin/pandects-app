@@ -25,6 +25,8 @@ PASSWORD_LENGTH_MESSAGE = (
 )
 PASSWORD_MAX_LENGTH_MESSAGE = f"Password must be at most {PASSWORD_MAX_LENGTH} characters."
 
+_API_KEY_NAME_MAX_LENGTH = 120
+
 USAGE_PERIOD_CUTOFF_DAYS: dict[str, int | None] = {
     "1w": 6,
     "1m": 29,
@@ -80,8 +82,8 @@ def normalize_api_key_name(name: object) -> str | None:
         raise AccountInputError("Key name must be a string.")
     if isinstance(name, str):
         stripped = name.strip() or None
-        if stripped is not None and len(stripped) > 120:
-            raise AccountInputError("Key name is too long.")
+        if stripped is not None and len(stripped) > _API_KEY_NAME_MAX_LENGTH:
+            raise AccountInputError(f"Key name must be at most {_API_KEY_NAME_MAX_LENGTH} characters.")
         if stripped is not None and STORABLE_TEXT_RE.match(stripped) is None:
             raise AccountInputError("Key name has an invalid character.")
         return stripped
@@ -186,6 +188,8 @@ def parse_flag_report(data: dict[str, object]) -> FlagReport:
     agreement_uuid = agreement_uuid_raw.strip() if isinstance(agreement_uuid_raw, str) else ""
     raw_message = data.get("message")
     message = raw_message.strip() if isinstance(raw_message, str) else None
+    if message is not None and STORABLE_TEXT_RE.match(message) is None:
+        raise AccountInputError("Message has an invalid character.")
     section_uuid_raw = data.get("section_uuid")
     section_uuid = section_uuid_raw.strip() if isinstance(section_uuid_raw, str) else None
     request_follow_up = data.get("request_follow_up")

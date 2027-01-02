@@ -1,3 +1,4 @@
+import { UNLABELED_GROUP_IDS } from "@/lib/clause-type-index";
 import type { ClauseTypeNode, ClauseTypeTree } from "@/lib/clause-types";
 
 type ClauseTypeValue = ClauseTypeTree[keyof ClauseTypeTree];
@@ -17,9 +18,9 @@ export type TaxonomyLevel1 = {
   label: string;
   id: string;
   children: TaxonomyLevel2[];
-  /** Level 2 entries that hold types. */
+  /** Level 2 entries that are groups. */
   groupCount: number;
-  /** Entries without children, at level 2 or 3. */
+  /** Types at level 2 or 3 (see `isTaxonomyType`). */
   typeCount: number;
 };
 
@@ -31,14 +32,38 @@ export type TaxonomySearchEntry = {
   l1Id: string;
   l2Id?: string;
   l3Id?: string;
-  l1Normalized: string;
-  l2Normalized?: string;
-  l3Normalized?: string;
+  /** The labels from level 1 down to this entry. */
+  pathNormalized: string;
   idNormalized: string;
 };
 
+/** Words only: punctuation, dashes, and line breaks separate words like a space. */
 export const normalizeForTaxonomySearch = (value: string) =>
-  value.toLowerCase().replace(/[^a-z0-9]+/g, "");
+  value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+
+/**
+ * One match rule for the Taxonomy page, its highlights, and the clause type
+ * pickers. It reads normalized text. One typed word can match inside a word.
+ * Every other match begins at the start of a word, and spaces do not count for
+ * it: "go shop", "goshop", and "Go-Shop" are the same, and "top up" is not in
+ * "stop upon". A match cannot end at the first letter of a word that the person
+ * did not start, or "mae" is in "ma.equity" and "employees" is in "Employee
+ * Stock". Two letters are too few to ignore the spaces: "D&O" is not in
+ * "Documents". Null means that the query has no letters or digits.
+ */
+export function taxonomyPattern(query: string): RegExp | null {
+  const words = normalizeForTaxonomySearch(query);
+  if (!words) return null;
+  const letters = words.replaceAll(" ", "");
+  const last = letters.slice(-1);
+  const typed = words.includes(" ") ? `\\b${words}` : words;
+  const anySpacing = `\\b${[...letters.slice(0, -1)].join(" ?")}(?:${last}| ${last}\\b)`;
+  return new RegExp(letters.length > 2 ? `${typed}|${anySpacing}` : typed);
+}
+
+/** An entry without children is a type, unless it is a group that has no types yet. */
+export const isTaxonomyType = (entry: { id: string; children: readonly unknown[] }) =>
+  entry.children.length === 0 && !UNLABELED_GROUP_IDS.has(entry.id);
 
 const toNode = (value: ClauseTypeValue): ClauseTypeNode => value as ClauseTypeNode;
 
@@ -55,10 +80,11 @@ export const buildTaxonomyEntries = (tree: ClauseTypeTree): TaxonomyLevel1[] =>
       });
       return { label: l2Label, id: l2Node.id, children: l3Entries };
     });
-    const groupCount = l2Entries.filter((entry) => entry.children.length > 0).length;
-    const typeCount = l2Entries.reduce(
-      (sum, entry) => sum + (entry.children.length || 1),
-      0,
+    const groups = l2Entries.filter((entry) => !isTaxonomyType(entry));
+    const groupCount = groups.length;
+    const typeCount = groups.reduce(
+      (sum, entry) => sum + entry.children.length,
+      l2Entries.length - groupCount,
     );
     return {
       label: l1Label,
@@ -78,7 +104,7 @@ export const buildTaxonomySearchEntries = (
       id: entry.id,
       l1: entry.label,
       l1Id: entry.id,
-      l1Normalized: normalizeForTaxonomySearch(entry.label),
+      pathNormalized: normalizeForTaxonomySearch(entry.label),
       idNormalized: normalizeForTaxonomySearch(entry.id),
     });
     entry.children.forEach((child) => {
@@ -88,8 +114,7 @@ export const buildTaxonomySearchEntries = (
         l2: child.label,
         l1Id: entry.id,
         l2Id: child.id,
-        l1Normalized: normalizeForTaxonomySearch(entry.label),
-        l2Normalized: normalizeForTaxonomySearch(child.label),
+        pathNormalized: normalizeForTaxonomySearch(`${entry.label} ${child.label}`),
         idNormalized: normalizeForTaxonomySearch(child.id),
       });
       child.children.forEach((leaf) => {
@@ -101,9 +126,7 @@ export const buildTaxonomySearchEntries = (
           l1Id: entry.id,
           l2Id: child.id,
           l3Id: leaf.id,
-          l1Normalized: normalizeForTaxonomySearch(entry.label),
-          l2Normalized: normalizeForTaxonomySearch(child.label),
-          l3Normalized: normalizeForTaxonomySearch(leaf.label),
+          pathNormalized: normalizeForTaxonomySearch(`${entry.label} ${child.label} ${leaf.label}`),
           idNormalized: normalizeForTaxonomySearch(leaf.id),
         });
       });
@@ -116,18 +139,9 @@ export const filterTaxonomySearchEntries = (
   entries: TaxonomySearchEntry[],
   query: string,
 ): TaxonomySearchEntry[] => {
-  const normalizedQuery = normalizeForTaxonomySearch(query);
-  if (!normalizedQuery) {
-    return [];
-  }
-
-  return entries.filter(
-    (entry) =>
-      entry.idNormalized.includes(normalizedQuery) ||
-      entry.l1Normalized.includes(normalizedQuery) ||
-      entry.l2Normalized?.includes(normalizedQuery) ||
-      entry.l3Normalized?.includes(normalizedQuery),
-  );
+  const pattern = taxonomyPattern(query);
+  if (!pattern) return [];
+  return entries.filter((entry) => pattern.test(entry.idNormalized) || pattern.test(entry.pathNormalized));
 };
 
 /** Keep each match and its ancestors once, in the same order as the full tree. */

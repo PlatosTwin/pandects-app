@@ -1,13 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const apiPost = vi.fn();
+const apiRequest = vi.fn();
 vi.mock("@/lib/api/client", () => ({
   apiPost: (path: string, json: unknown) => apiPost(path, json),
+  apiRequest: (path: string, init: unknown) => apiRequest(path, init),
 }));
 
-const { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } = await import("./api");
+const { fetchAgreementMetadataBatch, fetchSectionDetailsBatch, setFavoriteProjects } = await import("./api");
 
 afterEach(() => apiPost.mockReset());
+
+it("replaces the projects of a favorite in one request", async () => {
+  await setFavoriteProjects("f", ["q", "r"]);
+  expect(apiRequest).toHaveBeenCalledExactlyOnceWith("v1/me/favorites/f/projects", {
+    method: "PUT", json: { project_ids: ["q", "r"] },
+  });
+});
 
 describe("favorites batch fetchers", () => {
   it("sends unique uuids in chunks of 500 and maps misses to null", async () => {
@@ -29,9 +38,15 @@ describe("favorites batch fetchers", () => {
     expect(result.a3).toBeNull();
   });
 
-  it("resolves a failed chunk or a missing map to nulls", async () => {
+  it("leaves out the agreements of a failed chunk, because null means no longer available", async () => {
+    apiPost.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce({ agreements: {} });
+    const uuids = Array.from({ length: 501 }, (_, i) => `a${i}`);
+    expect(await fetchAgreementMetadataBatch(uuids)).toEqual({ a500: null });
+  });
+
+  it("leaves out a failed section chunk and resolves a missing map to nulls", async () => {
     apiPost.mockRejectedValueOnce(new Error("boom"));
-    expect(await fetchSectionDetailsBatch(["s1"])).toEqual({ s1: null });
+    expect(await fetchSectionDetailsBatch(["s1"])).toEqual({});
 
     apiPost.mockResolvedValueOnce({});
     expect(await fetchSectionDetailsBatch(["s2"])).toEqual({ s2: null });

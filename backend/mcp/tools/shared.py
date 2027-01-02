@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import re
 from collections.abc import Mapping
@@ -17,12 +18,11 @@ from werkzeug.exceptions import BadRequest
 
 from backend.auth.email_runtime import configured_frontend_base_url
 from backend.core.caching import current_dump_version_token, ttl_cached
-from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, clamp_page_size
+from backend.core.pagination import AUTHENTICATED_MAX_PAGE_SIZE, XML_MAX_PAGE_SIZE, clamp_page_size
 from backend.mcp.tools.constants import _STRUCTURED_FILTER_ARRAY_FIELDS
-from backend.mcp.tools.taxonomy_aliases import TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
+from backend.mcp.tools.taxonomy_aliases import NARROWER_ALIASES, TAXONOMY_ALIASES, UNLABELED_GROUP_IDS
 from backend.services.filtering import (
     agreement_is_public_eligible_expr,
-    escape_like_literal,
     is_filing_year_query,
 )
 from backend.services.agreements_service import (
@@ -30,13 +30,20 @@ from backend.services.agreements_service import (
     ownership_trends,
     target_industries_by_year,
 )
+from backend.services.company_names import name_words
+from backend.services.reference_data_service import served_counsel_id_list
 from backend.services.reference_labels import naics_label_by_code, resolve_naics_label
 from backend.services.sections_service import apply_section_visibility
 from backend.services.snippets import extract_text_from_xml, focused_snippet
-from backend.services.taxonomy_service import TAXONOMY_FILTER_NOTES, build_taxonomy_tree
+from backend.services.taxonomy_service import (
+    TAXONOMY_COVERAGE_NOTE,
+    TAXONOMY_PROXY_NOTE,
+    build_taxonomy_tree,
+    labeled_agreement_uuids,
+)
 from backend.routes.deps import AgreementsDeps, ReferenceDataDeps
 from backend.models.main_db import agreement_latest_xml_join_condition
-from backend.core.runtime_utils import to_int
+from backend.core.runtime_utils import STORABLE_TEXT_RE, to_int
 
 
 class AgentVisibleBadRequest(BadRequest):
@@ -63,8 +70,10 @@ def _normalized_page(page: int) -> int:
     return page if page >= 1 else 1
 
 
-def _normalized_page_size(page_size: int) -> int:
-    return clamp_page_size(page_size, max_page_size=AUTHENTICATED_MAX_PAGE_SIZE)
+def _normalized_page_size(page_size: int, *, include_xml: bool = False) -> int:
+    return clamp_page_size(
+        page_size, max_page_size=XML_MAX_PAGE_SIZE if include_xml else AUTHENTICATED_MAX_PAGE_SIZE
+    )
 
 
 def _project_result_fields(
@@ -103,16 +112,28 @@ def _attach_pandects_urls(items: list[dict[str, object]]) -> None:
         item["pandects_url"] = _pandects_url(item.get("agreement_uuid"), item.get("section_uuid"))
 
 
-_LIST_AGREEMENTS_CURSOR_VERSION = 2
+_LIST_AGREEMENTS_CURSOR_VERSION = 3
+# Arguments that change what a page shows, but not which agreements the pages hold.
+_CURSOR_FREE_ARGUMENTS = frozenset({"cursor", "page_size", "fields", "include_xml", "include_dump", "sort_by", "sort_dir"})
+
+
+def cursor_filters_digest(parsed_args: dict[str, object]) -> str:
+    """A short digest of the filters, the same for any order of the values in a list."""
+    filters = {
+        name: sorted({str(item) for item in cast(list[object], value)}) if isinstance(value, list) else str(value)
+        for name, value in parsed_args.items()
+        if name not in _CURSOR_FREE_ARGUMENTS and value not in (None, "", [])
+    }
+    return hashlib.sha256(json.dumps(filters, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _encode_list_agreements_cursor(
-    *, sort_by: str, sort_dir: str, last_sort_value: object, last_agreement_uuid: str
+    *, sort_by: str, sort_dir: str, filters: str, last_sort_value: object, last_agreement_uuid: str
 ) -> str:
-    """Encode a composite keyset cursor: (sort settings, last sort value, last uuid).
+    """Encode a composite keyset cursor: (sort settings, filters, last sort value, last uuid).
 
-    Versioned (``v``) and self-describing (embeds sort_by/sort_dir) so a cursor from a
-    different sort request, or the pre-sort-parity plain-uuid cursor, is rejected
+    Versioned (``v``) and self-describing (embeds sort_by/sort_dir and the digest of the
+    filters) so a cursor from a different request, or in an older format, is rejected
     explicitly by the decoder rather than silently misapplied or crashing with a 500.
     """
     payload = json.dumps(
@@ -120,6 +141,7 @@ def _encode_list_agreements_cursor(
             "v": _LIST_AGREEMENTS_CURSOR_VERSION,
             "sort_by": sort_by,
             "sort_dir": sort_dir,
+            "filters": filters,
             "last_sort_value": _json_compatible_value(last_sort_value),
             "last_agreement_uuid": last_agreement_uuid,
         },
@@ -130,12 +152,12 @@ def _encode_list_agreements_cursor(
 
 
 def _decode_list_agreements_cursor(
-    cursor_raw: str | None, *, sort_by: str, sort_dir: str
+    cursor_raw: str | None, *, sort_by: str, sort_dir: str, filters: str
 ) -> tuple[object, str] | None:
     """Decode a list_agreements cursor, returning (last_sort_value, last_agreement_uuid).
 
     Returns None when no cursor was supplied (start from the beginning). Any malformed
-    cursor, a cursor in the old plain-uuid format, or one whose embedded sort_by/sort_dir
+    cursor, a cursor in an older format, or one whose embedded sort_by/sort_dir or filters
     disagree with the current request raises an agent-visible 400 rather than a 500 or a
     silently corrupted, non-monotonic page sequence.
     """
@@ -148,7 +170,7 @@ def _decode_list_agreements_cursor(
     try:
         decoded_bytes = base64.urlsafe_b64decode(padded.encode("ascii"))
         decoded_obj = cast(object, json.loads(decoded_bytes.decode("utf-8")))
-    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+    except (binascii.Error, ValueError, UnicodeDecodeError, json.JSONDecodeError, RecursionError):
         _abort_invalid_argument(
             "Invalid cursor: could not decode. Restart pagination by omitting cursor."
         )
@@ -165,6 +187,7 @@ def _decode_list_agreements_cursor(
         or not isinstance(cursor_sort_dir, str)
         or not isinstance(last_agreement_uuid, str)
         or not last_agreement_uuid
+        or STORABLE_TEXT_RE.match(last_agreement_uuid) is None
         or "last_sort_value" not in decoded_dict
     ):
         _abort_invalid_argument("Invalid cursor. Restart pagination by omitting cursor.")
@@ -174,7 +197,27 @@ def _decode_list_agreements_cursor(
             f"but this request specified sort_by={sort_by!r}/sort_dir={sort_dir!r}. "
             "Restart pagination without a cursor when changing sort settings."
         )
-    return decoded_dict.get("last_sort_value"), last_agreement_uuid
+    if decoded_dict.get("filters") != filters:
+        _abort_invalid_argument(
+            "Cursor was issued for other filters, so this page would skip agreements. "
+            "Repeat the filters of the first page, or omit cursor to start again."
+        )
+    last_sort_value = decoded_dict.get("last_sort_value")
+    if isinstance(last_sort_value, str) and STORABLE_TEXT_RE.match(last_sort_value) is None:
+        _abort_invalid_argument("Invalid cursor. Restart pagination by omitting cursor.")
+    return last_sort_value, last_agreement_uuid
+
+
+def empty_range_notes(parsed_args: dict[str, object]) -> list[str]:
+    """Say so when a range ends before it starts. filed_before is exclusive, and the dates are ISO dates."""
+    year_min, year_max = parsed_args.get("year_min"), parsed_args.get("year_max")
+    after, before = parsed_args.get("filed_after"), parsed_args.get("filed_before")
+    notes: list[str] = []
+    if isinstance(year_min, int) and isinstance(year_max, int) and year_min > year_max:
+        notes.append(f"No year matches: year_min {year_min} is later than year_max {year_max}.")
+    if isinstance(after, str) and isinstance(before, str) and after >= before:
+        notes.append(f"No date matches: filed_after {after} is not earlier than filed_before {before}, which is exclusive.")
+    return notes
 
 
 def _keyset_pagination_filter(
@@ -297,6 +340,7 @@ def _agreement_filter_interpretation(
     parsed_args: Mapping[str, object],
     *,
     query: str,
+    query_note: str | None = None,
     taxonomy_filters: list[dict[str, str]] | None = None,
     unrecognized_standard_ids: list[str] | None = None,
 ) -> dict[str, object]:
@@ -344,9 +388,14 @@ def _agreement_filter_interpretation(
             notes.append("The free-text query was interpreted as a 4-digit agreement year.")
         else:
             heuristics_used.append("prefix_name_match")
-            notes.append("The free-text query uses prefix matching on target and acquirer names.")
+        if query_note is not None:
+            notes.append(query_note)
     if taxonomy_filters:
-        notes.extend(TAXONOMY_FILTER_NOTES)
+        notes.append(TAXONOMY_PROXY_NOTE)
+        notes.append(
+            f"{TAXONOMY_COVERAGE_NOTE} To say how often a clause appears, divide total_count by "
+            "labeled_agreement_count, the labeled agreements that match the other filters."
+        )
     if unrecognized_standard_ids:
         notes.append(unrecognized_standard_ids_note(unrecognized_standard_ids))
     return _interpretation_payload(
@@ -462,7 +511,35 @@ def _contains_words(haystack: str, needle: str) -> bool:
 
 
 def _taxonomy_alias_terms(entry: _TaxonomyEntry) -> tuple[str, ...]:
-    return TAXONOMY_ALIASES.get(entry.standard_id, ())
+    return (*TAXONOMY_ALIASES.get(entry.standard_id, ()), *NARROWER_ALIASES.get(entry.standard_id, ()))
+
+
+def _label_parts(entry: _TaxonomyEntry) -> list[str]:
+    """The subjects that a combined label joins, as in "Severability; Counterparts"."""
+    parts = [part.strip() for part in re.split(r"[;/]", entry.label)]
+    return parts if len(parts) > 1 else []
+
+
+_BROADER_LABEL_NOTE = (
+    "This label is broader than the concept: some clauses with it are about something else. "
+    "A count of the label is not a count of the concept."
+)
+
+
+def _label_is_broader(entry: _TaxonomyEntry, concept: str) -> bool:
+    """Whether the concept names only a part of what the node's label covers."""
+    concept_form = _match_form(concept)
+
+    def is_alias(aliases: dict[str, tuple[str, ...]]) -> bool:
+        return any(_match_form(alias) == concept_form for alias in aliases.get(entry.standard_id, ()))
+
+    if is_alias(NARROWER_ALIASES):
+        return True
+    return (
+        concept_form != ""
+        and not is_alias(TAXONOMY_ALIASES)
+        and any(_contains_words(_match_form(part), concept_form) for part in _label_parts(entry))
+    )
 
 
 def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, list[str]]:
@@ -475,6 +552,9 @@ def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, l
     if concept_form == "":
         return 0.0, []
     concept_tokens = set(concept_form.split(" "))
+    for part in _label_parts(entry):
+        if _match_form(part) == concept_form:
+            return 1.0, [part]
 
     own_terms = (entry.label, *_taxonomy_alias_terms(entry))
     search_terms = own_terms if len(entry.path) < 2 else (*own_terms, " > ".join(entry.path))
@@ -498,10 +578,26 @@ def _score_taxonomy_entry(entry: _TaxonomyEntry, concept: str) -> tuple[float, l
     return round(best_score, 4), [term for _, term in scored_terms[:4]]
 
 
+# Words of a label that do not narrow its subject.
+_LABEL_FILLER = frozenset({"a", "an", "and", "for", "in", "of", "on", "the", "to", "with", "definition", "matter"})
+
+
+def _names_the_label(entry: _TaxonomyEntry, concept_form: str) -> bool:
+    """Whether the concept is most of the label: "vote" names little of "Force-the-Vote"."""
+    label_form = _match_form(entry.label)
+    if label_form == concept_form:
+        return True
+    subject = [word for word in label_form.split(" ") if word not in _LABEL_FILLER]
+    named = [word for word in subject if _contains_words(concept_form, word)]
+    return _contains_words(label_form, concept_form) and len(named) * 2 > len(subject)
+
+
 def _taxonomy_fit(score: float, *, matched_terms: list[str], entry: _TaxonomyEntry, concept: str) -> str:
+    if _label_is_broader(entry, concept):
+        return "proxy"
     concept_form = _match_form(concept)
     if concept_form and (
-        _contains_words(_match_form(entry.label), concept_form)
+        _names_the_label(entry, concept_form)
         or any(_match_form(alias) == concept_form for alias in _taxonomy_alias_terms(entry))
     ):
         return "canonical"
@@ -518,7 +614,9 @@ def _taxonomy_confidence(score: float) -> str:
     return "low"
 
 
-def _taxonomy_scope_note(*, fit: str) -> str:
+def _taxonomy_scope_note(*, fit: str, label_is_broader: bool) -> str:
+    if label_is_broader:
+        return _BROADER_LABEL_NOTE
     if fit == "canonical":
         return "This taxonomy node is a close canonical match for the concept."
     if fit == "proxy":
@@ -542,16 +640,16 @@ def _taxonomy_coverage(matches: list[dict[str, object]]) -> tuple[str, str]:
             "represented as a distinct clause family. Rephrase the concept or treat "
             "it as unsupported rather than filtering on an unrelated node.",
         )
-    fits = {str(match.get("fit")) for match in matches}
-    if "canonical" in fits:
+    if matches[0]["fit"] == "canonical":
         return (
             "canonical",
             "A close canonical taxonomy node exists for this concept; the top match is a direct fit.",
         )
-    if "proxy" in fits:
+    proxy = next((match for match in matches if match["fit"] == "proxy"), None)
+    if proxy is not None:
         return (
             "proxy",
-            "No exact node exists, but a reasonable proxy is available. Confirm the "
+            f"No node covers exactly this concept. {proxy['scope_note']} Confirm the "
             "returned clause text matches your concept before relying on the filter.",
         )
     return (
@@ -593,10 +691,19 @@ def _ranked_taxonomy_matches(
         if score > 0:
             fit = _taxonomy_fit(score, matched_terms=matched_terms, entry=entry, concept=concept)
             scored.append((score, fit, entry, matched_terms))
-    # A canonical node comes first even when an alias of another node scores higher:
-    # "release" is in "press release", but it names the release of claims.
+    # A direct fit comes first, then a node with the concept in its label, even when an alias
+    # of another node scores higher: "release" is in "press release", but it names the
+    # release of claims.
+    concept_form = _match_form(concept)
     scored.sort(
-        key=lambda item: (item[1] != "canonical", -item[0], len(item[2].path), item[2].path)
+        key=lambda item: (
+            item[1] != "canonical",
+            not _contains_words(_match_form(item[2].label), concept_form)
+            and not _label_is_broader(item[2], concept),
+            -item[0],
+            len(item[2].path),
+            item[2].path,
+        )
     )
 
     qualified_label_by_id = _qualified_labels_by_standard_id(entries)
@@ -614,7 +721,9 @@ def _ranked_taxonomy_matches(
                 "score": score,
                 "matched_terms": matched_terms,
                 "fit": fit,
-                "scope_note": _taxonomy_scope_note(fit=fit),
+                "scope_note": _taxonomy_scope_note(
+                    fit=fit, label_is_broader=_label_is_broader(entry, concept)
+                ),
                 "confidence": _taxonomy_confidence(score),
                 "reason": "Matched concept tokens and clause-family synonyms."
                 if matched_terms
@@ -721,8 +830,8 @@ _PAYMENT_QUALIFIER = rf"""
         | (?:and|or) \s+ (?:[A-Z]{{0,3}}\$|\d|in\s+the\s+aggregate\b)
     ))
 """
-_MONEY_CONTINUATION = rf"""
-    (?i:
+_AFTER_AMOUNT = rf"""
+    (?:
         # "solely in cash" continues the amount, "fully vested shares" does not.
         (?:[a-z]{{2,24}}ly\s+)? {_PAYMENT_CLAUSE}
         | as | for | from | with | under | plus | less | minus
@@ -731,7 +840,7 @@ _MONEY_CONTINUATION = rf"""
         | each(?!\s+of\b)
         | otherwise\s+(?:due|payable) | aggregate\s+amount
         | is | are | was | were | has | have | shall | will | may | must | would | can
-        | cash(?!\s+settled\b) | value | paid(?!\s+up\b) | payable | received | due | deposited
+        | value | paid(?!\s+up\b) | payable | received | due | deposited
         | (?:representing|constituting|equall?ing)
           (?=\s+(?:approximately\s+)?\d+(?:\.\d+)?\s*(?:%|percent\b))
         | {_PAYMENT_QUALIFIER}
@@ -741,6 +850,14 @@ _MONEY_CONTINUATION = rf"""
           (?:fees?|price|deposit|premium|deductible|threshold|balance|cap|fine|penalty|budget|limit|
              consideration|reimbursement|bonus|allowance|installment|loan|payment|principal\s+amount)
         | {_DOLLAR_UNIT} | USD | CAD | AUD
+    )
+"""
+# "Cash" can end an amount or describe a counted noun. "500,000 cash at closing"
+# continues the amount, "100 cash awards" is a separate quantity.
+_MONEY_CONTINUATION = rf"""
+    (?i:
+        {_AFTER_AMOUNT}
+        | cash (?= \s*(?:$|[^\w\s]) | \s+{_AFTER_AMOUNT}\b(?!{_HYPHEN}) )
     )\b(?!{_HYPHEN}[^\W\d_])
 """
 _POSSIBLE_QUANTITY = r"[1-9]\d{2}(?:,\d{3}|[,\s]+0\d{2})*+(?:\.\d+)?+"
@@ -764,12 +881,15 @@ _MONEY_GROUP = rf"""
 # A four-digit year cannot start a grouped number. Possessive repeats
 # prevent a bad suffix from turning "$1 500xyz" into "$1".
 _MONEY_NUMBER = rf"(?:(?:\d{{4,}}+|\d{{1,3}}+(?:{_MONEY_GROUP})*+)(?:\.\d+)?|\.\d+)"
+# In "$20–30 million" the scale belongs to both numbers. A second dollar sign after
+# the dash often marks a subtraction, so those stay two amounts.
+_RANGE_END = rf"(?:[-‐‑‒–—]\s*{_MONEY_NUMBER}(?={_SCALE_SUFFIX}))?"
 _MONEY_RE = re.compile(
     rf"""
     # Keep "pay us $5" and "A $5 payment" distinct from US$5 and A$5.
     (?: \b (?: [ARS] | (?: U\.S\. | USD? | C | CAD? | (?:CDN|Cdn)\.?
                            | AUD? | NZD? | HKD? | SGD? | NT | MXN? ) \s* ) )?
-    \$ \s* {_MONEY_NUMBER}
+    \$ \s* {_MONEY_NUMBER} {_RANGE_END}
     {_SCALE_SUFFIX}?
     (?!\w|[.,]\d)
     |
@@ -782,7 +902,7 @@ _MONEY_RE = re.compile(
     )
     |
     # Do not retry long runs of grouped digits from every internal space.
-    (?<![\w.,]) (?! (?<=\d\s) \d{{3}} (?!\d) ) {_MONEY_NUMBER}
+    (?<![\w.,]) (?! (?<=\d\s) \d{{3}} (?!\d) ) {_MONEY_NUMBER} {_RANGE_END}
     {_DOLLAR_SUFFIX}
     """,
     re.VERBOSE,
@@ -963,6 +1083,59 @@ def _attach_counsel(items: list[dict[str, object]], *, deps: AgreementsDeps) -> 
         item["acquirer_counsel"] = list(sides.get("acquirer", []))
 
 
+# Law firms end their name in one of these, and the catalog leaves most of them out.
+_FIRM_ENDING_RE = re.compile(r"(?: (?:llp|llc|lllp|lp|pllc|plc|pc|pa|ltd|inc|chartered))+$")
+
+
+def _firm_match_form(name: str) -> str:
+    """The words of a law firm name without an ending such as LLP."""
+    return _FIRM_ENDING_RE.sub("", " ".join(name_words(name)))
+
+
+def _firm_name_matches(name: str, query: str) -> bool:
+    wanted = _firm_match_form(query)
+    if not wanted:
+        # A query of only symbols has no words. Match it as typed.
+        return query.strip().casefold() in name.casefold()
+    form = _firm_match_form(name)
+    if any(len(word) == 1 for word in wanted.split()):
+        # "S&C" is "s c", which also occurs across "Davis Cooper".
+        return f" {wanted}" in f" {form}"
+    return wanted in form
+
+
+# A query that finds more names than this is too short to name one company.
+_BROAD_NAME_QUERY = 100
+_MAX_QUOTED_QUERY_CHARS = 100
+
+
+def _quoted_query(query: str) -> str:
+    if len(query) > _MAX_QUOTED_QUERY_CHARS:
+        query = f"{query[:_MAX_QUOTED_QUERY_CHARS]}…"
+    return json.dumps(query, ensure_ascii=False)
+
+
+def company_query_note(query: str, *, name_count: int, total_count: int) -> str:
+    """How the query matched, or why an empty answer does not prove that there is no such deal."""
+    quoted = _quoted_query(query)
+    if total_count:
+        note = (
+            f"query found {name_count} target or acquirer name(s) in which a word starts with {quoted}. Case, "
+            "accents, and punctuation do not matter. Check that each row names the company you mean."
+        )
+        return note + (" Use a longer query to find one company." if name_count > _BROAD_NAME_QUERY else "")
+    if name_count:
+        return (
+            f"query {quoted} finds {name_count} company name(s), but no agreement with them passes the other "
+            "filters. Search again with query alone."
+        )
+    return (
+        f"No target or acquirer name has a word that starts with {quoted}. This does not prove that there is no "
+        "such deal: the filing can name a subsidiary, a parent, or an earlier name. Search for one distinctive "
+        "word of the name, such as Kroger, or for one of those other names."
+    )
+
+
 def _counsel_payload(
     deps: ReferenceDataDeps,
     *,
@@ -972,23 +1145,37 @@ def _counsel_payload(
     q = deps.db.session.query(
         deps.Counsel.counsel_id,
         deps.Counsel.canonical_name,
-    ).order_by(deps.Counsel.canonical_name.asc(), deps.Counsel.counsel_id.asc())
-    if query:
-        pattern = f"%{escape_like_literal(query)}%"
-        q = q.filter(deps.Counsel.canonical_name.ilike(pattern, escape="!"))
-    if limit is not None:
-        q = q.limit(limit)
+    ).filter(deps.Counsel.counsel_id.in_(served_counsel_id_list(deps)))
+    q = q.order_by(deps.Counsel.canonical_name.asc(), deps.Counsel.counsel_id.asc())
+    query = (query or "").strip()
     rows = cast(list[tuple[object, object]], q.all())
     payload_rows: list[dict[str, object]] = []
     for counsel_id, canonical_name in rows:
-        if isinstance(counsel_id, int) and isinstance(canonical_name, str):
+        if limit is not None and len(payload_rows) >= limit:
+            break
+        if (
+            isinstance(counsel_id, int)
+            and isinstance(canonical_name, str)
+            and (not query or _firm_name_matches(canonical_name, query))
+        ):
             payload_rows.append(
                 {
                     "counsel_id": counsel_id,
                     "canonical_name": canonical_name,
                 }
             )
-    return {"counsel": payload_rows}
+    payload: dict[str, object] = {"counsel": payload_rows}
+    is_legal_form = _FIRM_ENDING_RE.fullmatch(f" {' '.join(name_words(query))}")
+    if is_legal_form or (query and not payload_rows):
+        reason = f"No law firm matches {_quoted_query(query)}."
+        if is_legal_form:
+            reason = f"{_quoted_query(query)} is a legal form, not the name of a law firm."
+            if payload_rows:
+                reason += " The firms listed only have these letters in their names."
+        payload["interpretation"] = {
+            "notes": [f"{reason} Search for one distinctive word of the name, such as Latham."]
+        }
+    return payload
 
 
 def _section_count_scope(
@@ -1036,6 +1223,8 @@ def _agreements_summary_payload(deps: AgreementsDeps) -> dict[str, object]:
     ).scalar()
     return {
         "agreements": to_int(cast(object, retrievable)),
+        "agreements_with_clause_labels": len(labeled_agreement_uuids("clauses")),
+        "agreements_with_tax_clause_labels": len(labeled_agreement_uuids("tax_clauses")),
         "sections": sections,
         "pages": to_int(cast(object, pages)),
     }
@@ -1067,6 +1256,7 @@ def _agreement_trends_payload(
     *,
     reference_data_deps: ReferenceDataDeps,
     sections: list[str],
+    omitted_sections: tuple[str, ...] = (),
     year_min: int | None = None,
     year_max: int | None = None,
 ) -> dict[str, object]:
@@ -1086,23 +1276,38 @@ def _agreement_trends_payload(
             "buyer_type_matrix": ownership["buyer_type_matrix"],
         }
 
-    label_by_code: dict[str, str] = (
-        naics_label_by_code() if requested & {"target_industries", "pairings"} else {}
-    )
-    industries: dict[str, object] = {}
-    if "target_industries" in requested:
-        industries["target_industries_by_year"] = [
+    # A default answer leaves the large sections out and gives the number of their rows.
+    needed = requested | set(omitted_sections)
+    label_by_code = naics_label_by_code() if needed & {"target_industries", "pairings"} else {}
+    section_rows: dict[str, list[dict[str, object]]] = {}
+    if "target_industries" in needed:
+        section_rows["target_industries"] = [
             row
             for row in target_industries_by_year(deps, label_by_code=label_by_code)
             if _keep_year(row)
         ]
-    if "pairings" in requested:
-        industries["pairings"] = industry_pairings(deps, label_by_code=label_by_code)
+    if "pairings" in needed:
+        section_rows["pairings"] = industry_pairings(deps, label_by_code=label_by_code)
+    industries = {
+        key: section_rows[section]
+        for section, key in (("target_industries", "target_industries_by_year"), ("pairings", "pairings"))
+        if section in requested
+    }
     if industries:
         result["industries"] = industries
 
-    if "naics_catalog" in requested:
-        result["catalogs"] = {"naics": _naics_payload(reference_data_deps)}
+    naics = _naics_payload(reference_data_deps) if "naics_catalog" in needed else None
+    if naics is not None and "naics_catalog" in requested:
+        result["catalogs"] = {"naics": naics}
+
+    if omitted_sections:
+        if naics is not None:
+            section_rows["naics_catalog"] = [
+                entry
+                for sector in cast(list[dict[str, Any]], naics["sectors"])
+                for entry in (sector, *sector["sub_sectors"])
+            ]
+        result["omitted_sections"] = {name: len(section_rows[name]) for name in omitted_sections}
 
     if year_min is not None or year_max is not None:
         applied_to: list[str] = []
@@ -1115,11 +1320,12 @@ def _agreement_trends_payload(
             "year_max": year_max,
             "applied_to": applied_to,
             "not_applied_to": not_applied_to,
-            "note": (
+            "note": " ".join((
+                *empty_range_notes({"year_min": year_min, "year_max": year_max}),
                 "Paths under not_applied_to come from summary tables that are pre-aggregated "
                 "across the entire corpus and carry no year dimension, so they ignore the year "
-                "window and cover all years regardless of year_min/year_max."
-            ),
+                "window and cover all years regardless of year_min/year_max.",
+            )),
         }
 
     return result

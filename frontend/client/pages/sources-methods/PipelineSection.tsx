@@ -35,7 +35,7 @@ export function PipelineSection({
       className="scroll-mt-32 space-y-4"
       aria-labelledby="data-pipeline-architecture-heading"
     >
-      <SectionHeader id="data-pipeline-architecture-heading" title="Pipeline Architecture" />
+      <SectionHeader id="data-pipeline-architecture-heading" title="Pipeline architecture" />
       <p className="prose-copy">
         We use{" "}
         <ExternalLink
@@ -87,7 +87,7 @@ export function PipelineSection({
                     "hover:border-primary/40",
                   )}
                 >
-                  Exhibit Model
+                  Exhibit model
                 </a>
               </div>
               <p className="text-sm prose-copy">
@@ -132,7 +132,7 @@ export function PipelineSection({
                     "hover:border-primary/40",
                   )}
                 >
-                  Page Classifier Model
+                  Page classifier model
                 </a>
               </div>
               <p className="text-sm prose-copy">
@@ -219,7 +219,7 @@ export function PipelineSection({
                         variant="chip"
                         className="font-mono font-normal text-[10px] text-muted-foreground"
                       >
-                        Plain Text
+                        Plain text
                       </Badge>
                     </Eyebrow>
                     <p className="mt-2 text-sm text-foreground">
@@ -255,7 +255,7 @@ export function PipelineSection({
                     "hover:border-primary/40",
                   )}
                 >
-                  Tagging Model
+                  Tagging model
                 </a>
               </div>
               <p className="text-sm prose-copy">
@@ -274,7 +274,7 @@ export function PipelineSection({
                         variant="chip"
                         className="font-mono font-normal text-[10px] text-muted-foreground"
                       >
-                        Plain Text
+                        Plain text
                       </Badge>
                     </Eyebrow>
                     <p className="mt-2 text-sm prose-copy">
@@ -297,7 +297,7 @@ export function PipelineSection({
                         variant="chip"
                         className="font-mono font-normal text-[10px] text-muted-foreground"
                       >
-                        Tagged Text
+                        Tagged text
                       </Badge>
                     </Eyebrow>
                     <p className="mt-2 text-xs font-mono text-foreground">
@@ -335,7 +335,7 @@ export function PipelineSection({
             </div>
             <div className="min-w-0 space-y-3 wrap-anywhere">
               <div className="font-mono text-sm font-semibold text-foreground">
-                XML Generation
+                XML generation
               </div>
               <p className="text-sm prose-copy">
                 We build the agreement XML from the tagged body and keep
@@ -352,7 +352,7 @@ export function PipelineSection({
             <div className="min-w-0 space-y-3 wrap-anywhere">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-sm font-semibold text-foreground">
-                  Review and Section Extraction
+                  Review and section extraction
                 </span>
               </div>
               <p className="text-sm prose-copy">

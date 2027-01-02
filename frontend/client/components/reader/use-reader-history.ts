@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent, type RefObject } from "react";
 import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { outlineNodeName } from "@/components/reader/ReaderOverlayLayer";
 import { excerptIdFromHash } from "@/lib/agreement-links";
 import type { ReaderOutlineNode, ReaderOverlay, ReaderXref } from "@/lib/reader-index";
 import type { JumpFocus } from "./jump-focus";
+import { sayMissingSection } from "./missing-section";
 import { isReaderPlace, type ReaderPlace, type SavedPosition } from "./reader-place";
+import type { ServedPlace } from "./served-place";
 import type { JumpOptions } from "./use-reader-jump";
 
 /** Text settles for this long before its position is saved. */
@@ -16,6 +18,8 @@ const SAVE_DELAY_MS = 300;
 const SAVE_GAP_MS = 1000;
 const SAVE_WINDOW_MS = 30_000;
 const MAX_SAVES = 30;
+/** "a5", "s5.2(c)" or "x-exhibit-a". Another hash, such as that of the skip link, names no section. */
+const OUTLINE_ID_RE = /^(?:[as]\d|x-)/;
 
 /** History state the smart reader puts on entries it creates or leaves. */
 interface ReaderHistoryState extends Partial<SavedPosition> {
@@ -103,16 +107,29 @@ function saveOnEntry(key: string, position: SavedPosition) {
   }
 }
 
+function outlineIdOf(hash: string): string {
+  const id = hash.slice(1);
+  try {
+    return decodeURIComponent(id);
+  } catch {
+    // A malformed escape: try the raw hash.
+    return id;
+  }
+}
+
 interface UseReaderHistoryOptions {
   overlay: ReaderOverlay | null;
   docReady: boolean;
   focusSectionUuid?: string;
+  /** The link names a section that this agreement does not have. */
+  focusMissing: boolean;
   jumpToOutline: (id: string, options?: JumpOptions) => boolean;
   scrollToTextAnchor: (key: string, container: string) => void;
   restorePosition: (savedY: number, place?: ReaderPlace, focus?: JumpFocus) => void;
   currentPosition: (source?: Element) => SavedPosition | null;
   /** Focus is still where the last jump put it. */
   holdsFocus: () => boolean;
+  servedPlaceRef: RefObject<ServedPlace | null>;
 }
 
 /**
@@ -123,11 +140,13 @@ export function useReaderHistory({
   overlay,
   docReady,
   focusSectionUuid,
+  focusMissing,
   jumpToOutline,
   scrollToTextAnchor,
   restorePosition,
   currentPosition,
   holdsFocus,
+  servedPlaceRef,
 }: UseReaderHistoryOptions) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -136,6 +155,7 @@ export function useReaderHistory({
   const ignoredPosition = historyState !== null && "readerY" in historyState && historyState.readerY === undefined;
   const excerptId = excerptIdFromHash(location.hash);
   const outlineHash = excerptId ? "" : location.hash;
+  const namesOutline = OUTLINE_ID_RE.test(outlineHash.slice(1));
   const requestedExcerpt = historyState?.readerExcerpt ?? excerptId;
   /** The entry last positioned. `stale` once its text has gone, as after a sign-in. */
   const handled = useRef<{ key: string; stale: boolean } | null>(null);
@@ -190,7 +210,8 @@ export function useReaderHistory({
     const onKeyDown = (event: KeyboardEvent) => { if (mayLeave(event)) flushInput(); };
     // A jump scrolls before its own entry gets here.
     // An ignored position is still on the entry, where a reload would find it.
-    if (unsaved.current || ignoredPosition) onScroll();
+    // The place from the served page is on no entry yet.
+    if (unsaved.current || ignoredPosition || servedPlaceRef.current?.byPerson) onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("click", flushInput, true);
     // The pointer may be on its way to the browser's own buttons.
@@ -207,7 +228,7 @@ export function useReaderHistory({
       window.removeEventListener("pagehide", flush);
       document.removeEventListener("visibilitychange", flush);
     };
-  }, [currentPosition, docReady, ignoredPosition, location.key]);
+  }, [currentPosition, docReady, ignoredPosition, location.key, servedPlaceRef]);
 
   // A jump from the text is a history entry: Back returns to the word that
   // started it (the entry left behind keeps its position), and the new entry's
@@ -230,7 +251,7 @@ export function useReaderHistory({
               readerBack: from
                 ? outlineNodeName(from)
                 // An entry of the printed table of contents has no text anchor.
-                : source.closest("[data-outline-id]") ? "Table of Contents" : undefined,
+                : source.closest("[data-outline-id]") ? "Table of contents" : undefined,
             } satisfies ReaderHistoryState,
           },
         );
@@ -263,6 +284,15 @@ export function useReaderHistory({
     [followOutline],
   );
 
+  const reportMissing = useCallback(() => {
+    // The page the link was on can leave the reader far down the text.
+    const moved = unsaved.current || lastPosition.current;
+    if (navigationType !== "POP" && !moved) window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    sayMissingSection();
+  }, [navigationType]);
+
+  const keptServedPlace = useRef(false);
+
   // Back/Forward, reloads and deep links. Entries this reader pushed are handled
   // where they're pushed; a POP restores the position the entry was left at,
   // or resolves its `#s4.3(b)` hash through the outline. A hash also wins
@@ -274,9 +304,19 @@ export function useReaderHistory({
       if (handled.current) handled.current.stale = true;
       return;
     }
+    // The person has scrolled the served page, and useKeepPlace holds that place.
+    const scrolled = servedPlaceRef.current?.byPerson;
+    servedPlaceRef.current = null;
+    if (scrolled) {
+      handled.current = { key: location.key, stale: false };
+      restoredPositionRef.current = true;
+      keptServedPlace.current = true;
+      return;
+    }
     const again = handled.current?.key === location.key;
     if (again && !handled.current?.stale) return;
     restoredPositionRef.current = false;
+    keptServedPlace.current = false;
     // After a sign-in or sign-out the same entry gets a new copy of the text.
     const saved = again && lastPosition.current?.key === location.key
       ? lastPosition.current.position
@@ -295,15 +335,10 @@ export function useReaderHistory({
       restorePosition(savedY, saved?.readerPlace, restoreFocus ? "move" : "keep");
       return;
     }
-    const hash = outlineHash.slice(1);
-    if (!hash) return;
-    let id = hash;
-    try {
-      id = decodeURIComponent(hash);
-    } catch {
-      // A malformed escape: try the raw hash.
-    }
+    const id = outlineIdOf(outlineHash);
+    if (!id) return;
     restoredPositionRef.current = jumpToOutline(id, { instant: isFirst, focus: isFirst ? "idle" : "move" });
+    if (!restoredPositionRef.current && namesOutline) reportMissing();
   }, [
     docReady,
     historyState,
@@ -312,9 +347,31 @@ export function useReaderHistory({
     restorePosition,
     outlineHash,
     location.key,
+    namesOutline,
     navigationType,
     overlay,
+    reportMissing,
+    servedPlaceRef,
   ]);
+
+  // The hash has its own report, and a restored entry reported its section before.
+  // The focus stays in the address while the reader follows links in the text, so check it once.
+  const checkedFocus = useRef<string | null>(null);
+  useEffect(() => {
+    const focus = focusSectionUuid ?? "";
+    if (!docReady || !focusMissing || checkedFocus.current === focus) return;
+    checkedFocus.current = focus;
+    if (namesOutline) return;
+    if (keptServedPlace.current) sayMissingSection();
+    else if (!restoredPositionRef.current) reportMissing();
+  }, [docReady, focusMissing, focusSectionUuid, namesOutline, reportMissing]);
+
+  // The reader stays where the person scrolled in the served page, but a link to a missing section still says so.
+  useEffect(() => {
+    if (!docReady || !overlay || !namesOutline || !keptServedPlace.current) return;
+    keptServedPlace.current = false;
+    if (!overlay.outlineById.has(outlineIdOf(outlineHash))) sayMissingSection();
+  }, [docReady, namesOutline, outlineHash, overlay]);
 
   const goBack = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     usedBackButton.current = document.activeElement === event.currentTarget;

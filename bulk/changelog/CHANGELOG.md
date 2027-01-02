@@ -11,15 +11,15 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-84 changes: 2 breaking, 42 notable, 40 minor.
+141 changes: 2 breaking, 62 notable, 77 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Schema | – | – | 1 | 1 |
-| Data | – | 2 | – | 2 |
-| API | 1 | 15 | 12 | 28 |
-| MCP | 1 | 17 | 15 | 33 |
-| Docs | – | 1 | 7 | 8 |
+| Schema | – | – | 2 | 2 |
+| Data | – | 3 | – | 3 |
+| API | 1 | 26 | 24 | 51 |
+| MCP | 1 | 25 | 37 | 63 |
+| Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
 ### Breaking (2)
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (42)
+### Notable (62)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -46,15 +46,31 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `taxonomy_labeled_agreements`, `section_taxonomy_labels`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `clauses`, `tax_clause_assignments`
 
-- **Data:** Deal details checked against their sources: 191 values changed in 155 agreements, and better sources in 826 more.
+- **Data:** Deal details checked against their sources: 1,505 values changed in 1,284 agreements, and better sources in more than 4,000 others.
 
-  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree. We changed, filled or cleared 93 announcement dates, 47 closing dates, 30 price values (28 of them were empty), 3 deal statuses, and 18 values for purpose, industry, private equity ownership or public status.
+  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement or an old quote as a source. We changed, filled or cleared 796 announcement dates, 88 closing dates, 503 price values (156 of them were empty), 22 deal statuses, one target name, 70 industry codes, and 25 values for purpose, private equity ownership, public status or type of consideration. Fifty-five of the industry codes were not in the 2017 industry list that the dataset uses, for example 283, 459 and 513. No industry code is outside that list now.
 
-  A changed announcement date is the day a party first disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date. For an amended and restated agreement, it is the day that version was first disclosed. For a private target it can be later than the closing date. Four of the closing dates are now empty: for three of them no source gives the day, and one agreement was replaced by a later one that closed.
+  We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had closed and four had ended without closing. The other 47 stay pending, because we found no source that shows a final end. Nine pending deals announced in 2026 had also closed. We did not check the status of the other 316.
 
-  We also replaced sources that were about another deal or an earlier event, and repaired or removed 67 links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
+  A changed announcement date is the earliest day on which we found that a party disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later filing counts when we found no earlier disclosure. Most of these dates moved one to seven days later, because the earlier value was the signing day. About 160 moved earlier, often because the earlier value was the filing day. For an amended and restated agreement, the date is the day that version was first disclosed. For a private target it can be later than the closing date. Five closing dates are now empty: for three of them no source that we found gives the day, one agreement was replaced by a later one that closed, and one was terminated.
+
+  For private targets, the cash part now includes assumed or repaid debt when the parties announced a price that includes debt and a source prints each other part or rules it out. Where no source does, the cash part stays as it was or empty, so the parts can add up to less than the total. Some totals, mostly for public targets, changed from the equity value to the value including debt that the parties announced. When the buyer already owned part of the target and the sources give the full size of that stake, we subtracted it from the announced value. Other price values changed for several reasons. Some held the amount paid at closing and now hold the amount agreed at signing. Some used a wrong share count, for example one that included shares that receive nothing. For some public targets, the cash part included debt. In others, the amount that the parties printed replaced a computed one. The parts can add up to as much as 4.5 percent more than the total, for example when the parties announced a rounded total.
+
+  We also replaced about 2,200 older quotes for price values with a quote that prints the value, or each number it is computed from; the locator then shows the arithmetic. We replaced or removed sources that were about another deal or an earlier event, quotes that were not in the document, and links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
 
   **Tables:** `agreements`
+
+- **Data:** Comments stored as source quotes are removed: 28,782 citations now have no quote, and 2,627 have a shorter one.
+
+  In agreements.metadata_sources, the excerpt of a citation is shown as a quotation from the source. Many excerpts were comments that an AI model wrote about the source, for example "no indication that the buyer is a private equity fund". We removed the text of the excerpts that read like such comments, in 8,561 agreements together with the shortened ones. These citations have no excerpt key now. Their link and all other keys stay, and no deal detail value changed. Most of them support private equity ownership, attitude, purpose, industry or public status.
+
+  Many of these excerpts held a quotation followed by a comment. When a saved copy of the source contains a long enough part of the quotation word for word, we kept that part and removed the rest. In the other cases we removed the whole text, including any quotation in it. We chose the excerpts with a rule and tested it on random samples: about 1 in 15 of the other excerpts still reads like a comment or holds one, and some excerpts that were only a quotation were removed. An excerpt can still be shortened or paraphrased: check it against the link before you quote it. In the API and the MCP tools, quote is null for a citation without an excerpt.
+
+  **Tables:** `agreements`
+
+- **API:** GET /v1/counsel and the MCP get_counsel_catalog list only law firms named on a served agreement.
+
+  Both used to list every stored firm name, including names that no served agreement uses, such as ones left over from corrected values. Filtering by such a name returned nothing. Firm IDs and names are otherwise unchanged, and the filter options already worked this way.
 
 - **API:** GET /v1/tax-clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -119,6 +135,54 @@ the MCP surface. Machine-readable version:
   REST and MCP searches check agreement eligibility before pagination. This keeps a pending document on a later page from inflating the exact total on the first page while the search index updates.
 
   **Tables:** `agreements`, `xml`, `latest_sections_search`
+
+- **API:** The default total of a phrase search is exact more often, and an upper bound is marked as low reliability.
+
+  For text_match_mode=phrase, GET /v1/sections and the MCP tool search_sections could report the number of sections that contain the words of the phrase in any order. For "S&P 500" that total was 21,455, and only 12 sections contain the phrase. The total is now exact for rare phrases. For common phrases, count_metadata.method is still fulltext_candidate_count, but planning_reliability is now low, not medium. Report that total as a maximum, or send count_mode=exact to count the phrase itself. That count can time out for a very common phrase.
+
+- **API:** Phrase searches ignore accents, as the other match modes already do.
+
+  In GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections, "Société Générale" and "societe generale" now find the same sections in every text_match_mode. Before, a phrase had to have the same accents as the filing. The snippet is now centered on an accented match, and matched_terms holds its spelling in the filing. Before, matched_terms was empty for such a match. The focus_terms of the MCP snippet tools ignore accents too. Letters such as ø, æ, and ł are still separate letters.
+
+- **API:** Tax clause reads answer 404 for an agreement or section that is not served.
+
+  GET /v1/agreements/{agreement_uuid}/tax-clauses and GET /v1/sections/{section_uuid}/tax-clauses answered 200 with an empty list for an unknown ID. They now answer 404, like the other reads of one agreement or section. The MCP tools get_agreement_tax_clauses and get_section_tax_clauses return the not-found error, not extraction_status not_extracted. A served record without tax clauses still returns an empty list.
+
+- **API:** A keyword prefix that also matches a common word finds all its sections.
+
+  The text index leaves out common words such as "with" and "the". The phrase "wit* prejudice" therefore missed sections with the words "with prejudice", and the total could still say that it was exact. In phrase and all_terms, another word of the query now finds the sections, and the prefix is checked in their text. This applies to GET /v1/sections, GET /v1/search/agreements, and the MCP tool search_sections.
+
+  If no other word can carry the search, or in any_terms, such a prefix now gets the documented 422 (an invalid-arguments error in MCP). The message names the common word.
+
+  **Migration:** Use a longer prefix, such as withh* for withhold, or add another word.
+
+- **API:** The industry filters of REST and MCP searches also match the subsectors of a two-digit NAICS code.
+
+  target_industry=62 now finds agreements coded 62, 621, 622, 623, or 624. Before, it found only the few agreements that store the code 62 itself. The same holds for acquirer_industry and for the industry filters on the website. Manufacturing (31, 32, 33), Retail Trade (44, 45), and Transportation and Warehousing (48, 49) need all their codes for the whole sector. Longer codes match as before. GET /v1/filter-options and the MCP tool list_filter_options now also list the sector of each code in use.
+
+- **API:** Text searches match straight and curly apostrophes to each other.
+
+  A search for arm's length with a straight apostrophe now also finds text printed with a curly one, and the other way around. In agreements filed in 2024, both forms find 332 sections. Before, the straight form found 15 and the curly form 317. REST, MCP, and the website use the same rule in every match mode. Excerpts, matched_terms, and focus terms treat straight and curly apostrophes and double quotes alike too.
+
+- **API:** GET /v1/agreements and the MCP list_agreements return at most 10 agreements per page with include_xml=true.
+
+  A larger page_size is reduced to 10, and page_size in the response shows it. Code that follows next_cursor while has_next is true still gets every agreement. Without include_xml the limit is still 100.
+
+  **Migration:** Follow next_cursor until has_next is false. Do not assume 100 results per page.
+
+- **API:** All API keys of one account now share one request limit.
+
+  Each key used to have its own limit. The limits per minute are unchanged. An account can hold 25 active keys and make 50 a day. Without a key, addresses in the same IPv6 /64 network share one limit. An ID filter longer than 128 characters is now an error.
+
+- **API:** The tax clauses of one agreement come in document order.
+
+  GET /v1/agreements/{agreement_uuid}/tax-clauses and the MCP get_agreement_tax_clauses sorted the sections by their ID, so a client read them out of order. They now follow the document, as the section outline does. The clauses themselves are unchanged.
+
+- **API:** First-time keyword searches are faster, and searches for common words no longer get an automatic total.
+
+  This applies to GET /v1/sections, GET /v1/search/agreements and the MCP tool search_sections with text_query and the default count_mode=auto. If the words are common, or if the search finds the page quickly by filing date, total_count is a lower bound (filtered_lower_bound), where some of these searches used to wait for an exact total. Rare words still get an exact total on most searches. Use count_mode=exact to request a count. Searches no longer return the upper bound fulltext_candidate_count. The results and their order are unchanged.
+
+  A search for common words with text_match_mode=all_terms or any_terms on /v1/sections, sorted by year, can now return results where it used to time out with a 422.
 
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
@@ -186,6 +250,42 @@ the MCP surface. Machine-readable version:
 
   Existing connections, refresh tokens, and pending authorization codes stop working. The same access checks cover previously deleted accounts.
 
+- **MCP:** MCP suggest_clause_families says when a label is broader than the concept.
+
+  The tool called some labels a direct fit for a concept that is only a part of them. For "section 338(h)(10) election" it returned the label for all Section 338, 336, and similar elections with fit canonical. Such a match still comes first, but its fit and the coverage are now proxy, and scope_note and coverage_note say that the label is broader. Other examples are "reasonable best efforts", "HSR", "stock options", and "Form W-9". The same is true for one part of a combined label, such as "counterparts" in "Severability; Counterparts". "FIRPTA certificate" now finds the label for tax forms, and "fiduciary termination right" the label for termination to accept a superior proposal. The labels and the searches that use them did not change.
+
+- **MCP:** The default answers of MCP list_filter_options and get_agreement_trends are much smaller.
+
+  Without fields, list_filter_options no longer returns the long name lists: targets, acquirers, target_counsels, and acquirer_counsels. The new omitted_fields gives the number of values in each. Without sections, get_agreement_trends returns ownership only, and no longer target_industries. The new omitted_sections gives the number of rows in each section left out. The default answers fell from about 750,000 and 426,000 characters to about 30,000 each.
+
+  **Migration:** Name the lists or sections that you need in fields or sections, for example {"sections": ["ownership", "target_industries"]}.
+
+- **MCP:** get_counsel_catalog finds a law firm by the usual forms of its name.
+
+  The query now ignores punctuation, accents, the difference between "and" and "&", and an ending such as LLP. "Paul Weiss", "Latham and Watkins", and "O'Melveny" returned nothing before. An empty answer now has a note that suggests one distinctive word of the name. The law firm filters on the website follow the same rule.
+
+- **MCP:** get_agreements_summary gives the number of agreements that have taxonomy labels.
+
+  agreements_with_clause_labels and agreements_with_tax_clause_labels count the agreements that a standard_id or tax_standard_id filter can return, over all years and deals. With standard_id, search_agreements also returns labeled_agreement_count: the labeled agreements that match the other filters. Divide total_count by it to say how often a clause appears.
+
+- **MCP:** suggest_clause_families marks fewer matches as canonical.
+
+  A match is canonical only if the concept is most of the label or a known name of the node. Before, one shared word was enough: "damages" was a direct fit for the waiver of consequential damages, and "vote" for the force-the-vote provision. Such matches are now a proxy. The concept_notes of get_server_capabilities agree with the tool on specific performance and antitrust efforts.
+
+- **MCP:** search_agreements finds a company by the start of any word in its name.
+
+  query matched only the start of a target or acquirer name, so "Kroger" and "Boeing" returned nothing for The Kroger Co. and The Boeing Co., and a buyer that was second in a list of names was missed. The query now also ignores accents, punctuation, and the difference between "and" and "&", "Company" and "Co.". Every earlier match stays. A note gives the number of matching names, and an empty answer says that it does not prove that there is no such deal and what to try next.
+
+  Spaces do not matter (ExxonMobil finds Exxon Mobil Corp.), and the usual company endings count as one: Microsoft Corporation finds Microsoft Corp. GET /v1/filter-options/target and /v1/filter-options/acquirer match the same way, with the names that start with the query first.
+
+- **MCP:** search_sections centers a snippet on the words that the label rests on.
+
+  With standard_id, include_snippet=true, and no text_query or snippet_focus_terms, each snippet was the start of its section, which often does not name the subject: no snippet of 50 for ma.mae.definition named a material adverse effect. The snippet now shows the quoted words that support the label, and matched_terms holds them. If a section does not have them, the snippet stays the start of the section, and a note says so. An explicit snippet_focus_terms or a text_query works as before.
+
+- **MCP:** MCP requests have a limit per account, and very large arguments are refused.
+
+  An account can send about 300 requests per minute. Above that, the answer is HTTP 429 with a Retry-After header. A list argument takes up to 500 values. focus_terms and snippet_focus_terms take up to 20 terms of 200 characters each, and the concept of suggest_clause_families takes up to 300 characters.
+
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 
   The app, REST API, and MCP descriptions now distinguish the two flags. A sponsor must own a majority of the target or control it for target_pe. For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has acquirer_pe set to zero. This clarification leaves the data and filters unchanged.
@@ -230,13 +330,19 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (40)
+### Minor (77)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
   section_taxonomy_labels has two new columns. model is the exact ID of the AI model that made the label. fixed_by is the model whose review changed or added it, and is NULL for the other labels. When a review changed the concept, fixed_by chose the current one and model still names the first reader. The labels themselves did not change.
 
   **Tables:** `section_taxonomy_labels`
+
+- **Schema:** A citation in metadata_sources can have no quote, and new ones say whether the quote was checked.
+
+  In agreements.metadata_sources, a citation can now have no excerpt. The link still supports the value. New citations have quote_check: exact when the quote was found word for word in the saved text of the agreement, or no saved copy when the source was not saved and the quote was not checked.
+
+  **Tables:** `agreements`
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -281,6 +387,54 @@ the MCP surface. Machine-readable version:
 - **API:** The API and MCP can return the sources of the deal details.
 
   Pass include_sources=true to GET /v1/agreements/{agreement_uuid} or to the MCP tool get_agreement. The response then has sources, with a link, publication date, location, and supporting text, and uncited_fields, the deal details that have a value but no source. The text can be shortened or paraphrased, or be a comment, so check it against the link before you quote it. The data comes from metadata_sources in the agreements table, which the database download already has. Each source names a response field: for example, purchase_price.cash in the table is transaction_price_cash in sources. The model key is null when the model was not recorded, as for most sources.
+
+- **API:** REST and MCP keyword searches no longer fail with 503 when they reach their time limit.
+
+  MariaDB can report the limit in a different way when it ends the full-text part of a search. The API then answered "Database is unavailable". It now returns the page with the fallback total, tries the second search plan, or returns the documented 422.
+
+- **API:** The largest page value is 10,000,000.
+
+  Paged REST endpoints and MCP tools now refuse a larger page with their normal validation error. Before, a page too large for a database integer gave 503. The same maximum applies to limit in the MCP tool get_counsel_catalog. No search has that many pages.
+
+- **API:** A phrase search is faster when its sort changes from date to target, acquirer, or value.
+
+  This applies to GET /v1/sections and GET /v1/search/agreements with a phrase in text_query, and to the MCP tool search_sections. Agreement search is the only one with a sort by value. Such a request can now return an exact total_count where it returned an approximate one before. A very common phrase can still take long or return 422.
+
+- **API:** A clause type search with a deal filter returns its total much sooner, and a slow count no longer fails the page.
+
+  GET /v1/sections with standard_id and another filter, such as year, could take most of a minute to count its results, and then answer 503. The count now checks the filter once for each agreement, not once for each section. The totals did not change. Every count in /v1/sections, /v1/search/agreements, and /v1/tax-clauses, and in the MCP tools search_sections and search_tax_clauses, now stops after 4 seconds. The page then returns a minimum, with total_count_is_approximate true and count_metadata.method filtered_lower_bound. This already applied to keyword searches. A tax clause search without filters returns an estimate instead of a minimum, with the method table_estimate. The server tries a count that timed out again after 2 minutes, not 15. With count_mode=exact, a section search also uses a total that the server already holds after a count timed out.
+
+- **API:** Error messages name the unknown ID, and the API reference gives the range of neighbor_sections.
+
+  A read of an unknown agreement or section still answers 404 with the code not_found. Its message now says that no agreement or section has this ID, not that the URL is wrong. neighbor_sections accepts 0 to 5, and its error message now uses that name. The 422 for a keyword search that is too broad now suggests a filing date range for a phrase, and rarer words or a phrase search for all_terms and any_terms.
+
+- **API:** GET /v1/agreements/{agreement_uuid}/reader-index gives anonymous callers the use count of each term.
+
+  When is_redacted is true, each term has a new field, use_count: how often the whole agreement uses the term. The uses map still lists only the uses in visible text.
+
+- **API:** Search excerpts show the place where the most search words stand close together.
+
+  In all_terms and any_terms, an excerpt could show the first "fee" of a section for the search ticking fee, although the words "ticking fee" came later. The excerpts of REST, MCP, and the website now show the first place with the most words of the query. If the words are always far apart, the excerpt shows the word that the section uses least.
+
+- **API:** The taxonomy note in search answers gives the number of labeled agreements.
+
+  interpretation.notes of GET /v1/sections, search_sections, and search_tax_clauses with a taxonomy filter now says how many agreements have labels of that taxonomy, and that the total counts sections or tax clauses.
+
+- **API:** The API reference and the MCP input schemas give examples that work together.
+
+  The request form of each GET endpoint in the reference can now be sent as it is and returns data. Before, GET /v1/agreements answered 400 and two searches found nothing, because their examples contradicted each other. The input schemas of the MCP search tools no longer give those examples. No endpoint, tool, or parameter changed.
+
+- **API:** The OpenAPI file names the optional X-API-Key header.
+
+  A client that is generated from the file, and the request form of the API reference, can now send an API key. A request without a key stays valid. The endpoints did not change.
+
+- **API:** GET /v1/dumps and GET /v1/changelog answer 503 when the release files are unavailable.
+
+  This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered 500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
+
+- **API:** After several slow searches, a caller runs one at a time, with a shorter time limit.
+
+  After several slow searches in five minutes, the same account or address can run one keyword search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops after about 5 seconds with the usual advice to narrow it. A search for sections or tax clauses in the order of target or acquirer follows the same rules. Without keywords, a page that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 
@@ -340,6 +494,100 @@ the MCP surface. Machine-readable version:
 
   The new pandects_url field opens the agreement on pandects.org. For a section or a tax clause, it opens the agreement at that section. The url field is still the SEC filing. The two section outline tools return one pandects_url per agreement. Append ?focusSectionUuid=&lt;section_uuid> to it to link to a section. In search_agreements and list_agreements, pandects_url is also a value for fields. If your client reports an unexpected field, reconnect so that it loads the current tool list.
 
+- **MCP:** MCP monetary_values keeps a range such as $20–30 million together.
+
+  A range whose two numbers share one scale is now one expression. Before, the list held only $20. A count of cash awards after an amount, as in "$1,000, 100 cash awards", no longer becomes part of the amount.
+
+- **MCP:** MCP submit_feedback returns recorded_at with its time zone.
+
+  recorded_at now ends in Z, because the time is in UTC, like the times in the API. A summary, detail, or suggestions text with a character that cannot be stored, such as NUL, now gets an invalid-arguments error. Before, the call failed with an internal error.
+
+- **MCP:** A password reset disconnects the MCP apps of the account.
+
+  After a password reset, an app must connect again and ask for consent again. An access token that an app already holds works until it expires. API keys keep working.
+
+- **MCP:** The MCP error for an unavailable database has data.retryable true.
+
+  The error -32004 with data.category database now tells the client to retry, as the error for a busy keyword search already did.
+
+- **MCP:** The MCP server answers every notification with 202 and no body.
+
+  Only notifications/initialized did. Other notifications, such as notifications/cancelled, got HTTP 200 with a JSON-RPC error, which the protocol does not allow. A message without an id is a notification, so a request must send one.
+
+- **MCP:** MCP prompts/get returns an error if a required argument is missing.
+
+  The error code is -32602, and the message names the arguments. Before, the prompt text held "(unspecified)" in their place. An optional argument that is missing still does.
+
+- **MCP:** MCP tool descriptions no longer state old counts.
+
+  get_counsel_catalog said that the full catalog has about 1,300 firms, and it has more. list_agreement_sections_batch named an old maximum of sections per agreement. The results did not change.
+
+- **MCP:** The MCP section outlines explain a standard_id filter.
+
+  With standard_id, list_agreement_sections and list_agreement_sections_batch now return an interpretation, as list_agreements does. Its notes say that labels cover part of the agreements, and unrecognized_standard_ids names ids that are not in the taxonomy. In the batch tool, an interpretation can now be present without unresolved_agreement_uuids.
+
+- **MCP:** MCP searches name a filter value that matches nothing.
+
+  For search_agreements, list_agreements, search_sections, and search_tax_clauses, interpretation.notes now names an unknown company, firm, industry code, or category, such as deal_status "completed", and the tool that finds the valid value. list_agreements and search_tax_clauses can now return an interpretation without a taxonomy filter. The notes cover the first 100 values of each filter. The results did not change.
+
+- **MCP:** The API and the MCP server say that a text search reads section bodies, not headings.
+
+  text_query searches the body of a section and not its article or section heading, so a section titled "Governing Law" matches only if its body has those words too. The search did not change. The text_query descriptions in REST and MCP now say so, and MCP search_sections adds a note to each text search. To find a clause by its subject, use suggest_clause_families and standard_id. Only part of the agreements have labels.
+
+- **MCP:** retry_after_seconds in the MCP search limit is now long enough.
+
+  The value was rounded down, so a client that waited exactly that long could be refused again.
+
+- **MCP:** A refused MCP call names the missing permission.
+
+  The error has data.required_scope, and the WWW-Authenticate header has error="insufficient_scope" with the scopes to ask for. No permission changed.
+
+- **MCP:** An outage of the sign-in service answers with a retryable error.
+
+  The error is now -32004 with retryable true and no sign-in challenge. Before, it was -32003 with reason invalid_token, so a client could send the user to sign in again. The call is still refused.
+
+- **MCP:** MCP answers explain more of what they leave out.
+
+  search_agreements, list_agreements, search_sections, and search_tax_clauses name an agreement_uuid or section_uuid that no search can return. search_tax_clauses says when it leaves out clauses inside representations and warranties. If the count of agreements times out, the note no longer says that all counts are exact. If an answer is too large to repeat as text, the advice fits the tool.
+
+- **MCP:** The changelog section of get_server_capabilities sums up the latest release.
+
+  latest_changes lists the breaking and notable changes of the latest release, 20 at most.
+
+- **MCP:** get_counsel_catalog and get_server_capabilities refuse unknown arguments.
+
+  Both ignored an argument with a wrong name before. get_server_capabilities also refuses a request that names only unknown sections.
+
+- **MCP:** search_agreements can sort by deal value.
+
+  sort_by=value sorts as GET /v1/search/agreements does, with missing values last in either direction, and adds transaction_price_total to each row.
+
+- **MCP:** search_agreements returns deal_status, and tools without arguments refuse a filter.
+
+  fields accepts deal_status. With sort_by=value, each row has deal_status unless fields leaves it out, and a note says that pending and cancelled deals are included if there is no deal_status filter.
+
+  A tool that takes no arguments, such as get_agreements_summary, now refuses a search filter. Before, get_agreements_summary with a year ignored it and answered for the whole dataset.
+
+- **MCP:** MCP texts say how text_query matches words and how to count agreements with a tax clause.
+
+  The description of text_query in search_sections says that it matches whole words, and that pandemic* also finds "pandemics". A note in search_tax_clauses says how to find how common a tax clause is. The searches work as before.
+
+- **MCP:** list_agreements refuses a cursor with other filters, and a reversed range is named.
+
+  A list_agreements cursor worked with other filters than those of its first page and then skipped agreements. The call is now refused and says what to do. A cursor from before this change is refused too: start again without it.
+
+  When year_min is later than year_max, or filed_after is not earlier than filed_before, the MCP searches still return nothing, and a note now says why.
+
+- **MCP:** MCP answers name a law firm filter that matches no agreement.
+
+  A search filtered by a firm that the catalog does not list returned nothing without a reason if an old row of the firm still existed. The note about unknown filter values now covers it. For a query such as "LLP", get_counsel_catalog now says that a legal form is not the name of a law firm.
+
+- **MCP:** MCP tools for one record return its stored ID, and suggest_clause_families knows more names.
+
+  list_agreement_sections, get_agreement_tax_clauses, get_section_tax_clauses, and get_section_snippet returned an ID as the caller typed it. They now return it in lowercase, as it is stored.
+
+  "anti-assignment", "registration rights", "cap on indemnity", "rights agreement", and "cash on hand" now rank the right clause family first.
+
 - **Docs:** Clarify when the API returns the release hash.
 
   The API can omit X-Pandects-Dump-Hash and dump_version if the release manifest is unavailable. This corrects the documentation. API behavior is unchanged.
@@ -369,6 +617,16 @@ the MCP surface. Machine-readable version:
   The schema described the column as an embedding used for semantic search. It is NULL in every row, and no search in the app, the API, or MCP uses it. The column stays, and its VECTOR type still needs MariaDB 11.7.1 or later. A release now stops if a column has no value in any row and the schema does not say so. The data did not change.
 
   **Tables:** `sections`
+
+- **Docs:** The bulk schema relates taxonomy labels to taxonomy_nodes.
+
+  tax_clause_assignments.standard_id and latest_sections_search_standard_ids.standard_id were related to the third taxonomy level only, but a label can be a node of another level. A join on that relationship lost those rows. Both now relate to taxonomy_nodes.node_id. The data did not change.
+
+  **Tables:** `tax_clause_assignments`, `latest_sections_search_standard_ids`
+
+- **Docs:** The API reference describes every search filter.
+
+  deal_type, deal_status, attitude, purpose, transaction_consideration, target_type, and acquirer_type now list their values. The industry and law firm filters name the endpoint that lists theirs. The text also says that an unknown value matches nothing and gives no error. The endpoints did not change.
 
 - **Pipeline:** Release checks reject section labels without a matching section and agreement in the search index.
 

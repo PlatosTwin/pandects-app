@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-import secrets
 import time
 from collections.abc import Callable
 
 from flask import Flask, Response, abort, g, request
 
 from backend.core.rate_limit import answer_cors_preflight
+from backend.core.request_body import read_request_body
+from backend.core.runtime_utils import constant_time_equal
 
 
 def capture_request_start() -> None:
@@ -30,7 +31,7 @@ def auth_rate_limit_guard(
             not isinstance(csrf_cookie, str)
             or not isinstance(csrf_header, str)
             or not csrf_cookie
-            or not secrets.compare_digest(csrf_cookie, csrf_header)
+            or not constant_time_equal(csrf_cookie, csrf_header)
         ):
             abort(403, description="Missing or invalid CSRF token.")
     check_rate_limit(ctx)
@@ -58,6 +59,10 @@ def set_security_headers(
             "Content-Security-Policy",
             "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
         )
+    if request.path.startswith("/v1/") or request.path == "/openapi.json":
+        # Search engines find these addresses through the site's scripts. The
+        # pages belong in search results, not the raw JSON behind them.
+        _ = response.headers.setdefault("X-Robots-Tag", "noindex")
     if is_running_on_fly():
         _ = response.headers.setdefault(
             "Strict-Transport-Security",
@@ -77,6 +82,7 @@ def register_request_hooks(
     attach_dump_version_header: Callable[[Response], Response],
 ) -> None:
     _before_req_start: object = target_app.before_request(capture_request_start)
+    _before_req_body: object = target_app.before_request(read_request_body)
     _before_req_preflight: object = target_app.before_request(answer_cors_preflight)
     _before_req_guard: object = target_app.before_request(auth_rate_limit_guard)
     _before_req_dump: object = target_app.before_request(populate_dump_version)

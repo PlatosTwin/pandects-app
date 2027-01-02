@@ -1,6 +1,7 @@
 import type { RouteDefinition } from "./route-manifest.mjs";
 
 export declare const DEFAULT_TITLE: string;
+export declare const OG_IMAGE_PATH: string;
 export declare const OG_IMAGE_WIDTH: number;
 export declare const OG_IMAGE_HEIGHT: number;
 export declare const OG_IMAGE_TYPE: string;

@@ -135,6 +135,7 @@ from backend.core.hooks import (
     set_security_headers as _set_security_headers_core,
 )
 from backend.core.runtime_utils import (
+    RequestSafeJSONProvider,
     load_json as _core_load_json,
     load_query as _core_load_query,
     utc_now as _utc_now,
@@ -157,6 +158,7 @@ from backend.auth.legal_runtime import (
     _LEGAL_DOCS,
     ensure_current_legal_acceptances as _ensure_current_legal_acceptances,
     record_signon_event as _record_signon_event,
+    pending_legal_documents as _pending_legal_documents,
     require_legal_acceptance as _require_legal_acceptance,
     user_has_current_legal_acceptances as _user_has_current_legal_acceptances,
 )
@@ -214,6 +216,8 @@ _record_account_login_failure = _rate_limit.record_account_login_failure
 _record_account_login_success = _rate_limit.record_account_login_success
 _account_login_key = _rate_limit.account_login_key
 _account_code_attempt = _rate_limit.account_code_attempt
+_count_verification_mail_request = _rate_limit.count_verification_mail_request
+_count_password_reset_request = _rate_limit.count_password_reset_request
 
 _api_key_last_used_touch_state = _api_keys.api_key_last_used_touch_state
 _lookup_api_key = _api_keys.lookup_api_key
@@ -225,6 +229,11 @@ _current_access_context = _access.current_access_context
 _require_verified_user = _access.require_verified_user
 
 _send_signup_notification_email = _notifications.send_signup_notification_email
+_send_welcome_email = _notifications.send_welcome_email
+_send_account_exists_email = _notifications.send_account_exists_email
+_send_api_key_created_email = _notifications.send_api_key_created_email
+_send_password_changed_email = _notifications.send_password_changed_email
+_send_sign_in_method_added_email = _notifications.send_sign_in_method_added_email
 _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
@@ -244,11 +253,6 @@ class _ApiExtension(Protocol):
         self, blp: Blueprint, *, parameters: object | None = None, **options: object
     ) -> None:
         ...
-
-
-_SEARCH_EXPLAIN_ESTIMATE_ENABLED = (
-    os.environ.get("SEARCH_EXPLAIN_ESTIMATE_ENABLED", "1").strip() != "0"
-)
 
 
 # ── Small adapters handed to route deps ───────────────────────────────────
@@ -275,7 +279,6 @@ def _build_sections_service_deps() -> SectionsServiceDeps:
         LatestSectionsSearchStandardId=LatestSectionsSearchStandardId,
         SectionTextSearch=SectionTextSearch,
         Sections=Sections,
-        _SEARCH_EXPLAIN_ESTIMATE_ENABLED=_SEARCH_EXPLAIN_ESTIMATE_ENABLED,
         _cached_exact_query_count=_cached_exact_query_count,
     )
 
@@ -332,6 +335,8 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         db=db,
     )
     reference_data_deps = ReferenceDataDeps(
+        AgreementCounsel=AgreementCounsel,
+        Agreements=Agreements,
         Counsel=Counsel,
         NaicsSector=NaicsSector,
         NaicsSubSector=NaicsSubSector,
@@ -343,6 +348,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         TaxonomyL1=TaxonomyL1,
         TaxonomyL2=TaxonomyL2,
         TaxonomyL3=TaxonomyL3,
+        XML=XML,
         client=_r2_client,
         db=db,
     )
@@ -412,6 +418,8 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _record_account_login_failure=_record_account_login_failure,
         _record_account_login_success=_record_account_login_success,
         _account_code_attempt=_account_code_attempt,
+        _count_verification_mail_request=_count_verification_mail_request,
+        _count_password_reset_request=_count_password_reset_request,
         _auth_is_mocked=_auth_is_mocked,
         _auth_session_transport=_auth_session_transport,
         _authenticate_external_identity=_authenticate_external_identity_for_routes,
@@ -439,12 +447,18 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _safe_next_path=_safe_next_path,
         _send_flag_notification_email=_send_flag_notification_email,
         _send_signup_notification_email=_send_signup_notification_email,
+        _send_welcome_email=_send_welcome_email,
+        _send_account_exists_email=_send_account_exists_email,
+        _send_api_key_created_email=_send_api_key_created_email,
+        _send_password_changed_email=_send_password_changed_email,
+        _send_sign_in_method_added_email=_send_sign_in_method_added_email,
         _set_auth_cookies=_set_auth_cookies,
         _set_csrf_cookie=_set_csrf_cookie,
         _status_response=_status_response,
         _turnstile_enabled=_turnstile_enabled,
         _require_turnstile_configured=_require_turnstile_configured,
         _turnstile_site_key=_turnstile_site_key,
+        _pending_legal_documents=_pending_legal_documents,
         _user_has_current_legal_acceptances=_user_has_current_legal_acceptances,
         _utc_now=_utc_now,
         _utc_today=_utc_today,
@@ -587,8 +601,20 @@ def _healthz() -> tuple[str, int]:
     return "ok", 200
 
 
+def _robots_txt() -> Response:
+    # These two crawlers run a page's scripts. These are the requests of an
+    # agreement page, which holds its text without them. Without the rule, a
+    # crawl of all agreements would keep the API awake for weeks. The
+    # taxonomy and the figures stay open, and so does the API for other agents.
+    rules = ["User-agent: Googlebot", "User-agent: Bingbot"]
+    for path in ("agreement-pages", "agreements/", "auth/", "page-views", "sections"):
+        rules.append(f"Disallow: /v1/{path}")
+    return Response("\n".join(rules) + "\n", mimetype="text/plain")
+
+
 def _register_app(target_app: Flask) -> None:
     _ = target_app.add_url_rule("/healthz", "healthz", _healthz, methods=["GET"])
+    _ = target_app.add_url_rule("/robots.txt", "robots_txt", _robots_txt, methods=["GET"])
     _register_error_handlers(target_app)
     _register_request_hooks(target_app)
     _register_blueprints(target_app)
@@ -596,6 +622,7 @@ def _register_app(target_app: Flask) -> None:
 
 def create_app(*, config_overrides: dict[str, object] | None = None) -> Flask:
     target_app = Flask(__name__)
+    target_app.json = RequestSafeJSONProvider(target_app)
     _configure_app(target_app, config_overrides=config_overrides)
     _assert_zitadel_notification_signing_key_configured()
     _register_app(target_app)

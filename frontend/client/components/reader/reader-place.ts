@@ -65,6 +65,24 @@ export function placeOf(root: Element, point: TextPoint): ReaderPlace | undefine
   return found ? { at: point, top: found.top } : undefined;
 }
 
+/** The regions around the body, which the body-only view hides, and whether they come after it. */
+const AFTER_BODY = new Map([
+  ["frontMatter", false], ["tableOfContents", false], ["body", false], ["sigPages", true], ["backMatter", true],
+]);
+
+/**
+ * Where to go from a point that the body-only view hides: the first words of the
+ * body, or its last words when the point comes after it.
+ */
+export function edgeOfBody(root: Element, point: TextPoint) {
+  const after = AFTER_BODY.get(containerOf(point));
+  if (after === undefined || root.querySelector("[data-reader-region]")) return null;
+  const block = [...root.querySelectorAll(BLOCKS)].at(after ? -1 : 0);
+  if (!block) return null;
+  const offset = after ? Math.max(0, (block.textContent?.length ?? 0) - 1) : 0;
+  return locatePoint(root, { ...pointOf(block), offset });
+}
+
 /** The place at the reading line: the last block that starts above it. */
 export function placeAtLine(root: Element, line: number): ReaderPlace | undefined {
   const blocks = root.querySelectorAll(BLOCKS);
@@ -76,4 +94,26 @@ export function placeAtLine(root: Element, line: number): ReaderPlace | undefine
     else high = middle;
   }
   return low ? placeOf(root, pointOf(blocks[low - 1])) : undefined;
+}
+
+/**
+ * The words at the reading line. `placeAtLine` holds the start of the block,
+ * which can be far above the window when the paragraph is long, and then a new
+ * width puts the reader in another paragraph.
+ */
+export function wordsAtLine(root: Element, line: number): ReaderPlace | undefined {
+  const start = placeAtLine(root, line);
+  if (start?.at.kind !== "paragraph") return start;
+  let place = start;
+  let low = 1;
+  let high = root.querySelector(pointSelector(start.at))?.textContent?.length ?? 0;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const words = placeOf(root, { ...start.at, offset: middle });
+    if (words && words.top <= line) {
+      place = words;
+      low = middle + 1;
+    } else high = middle;
+  }
+  return place;
 }

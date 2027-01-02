@@ -44,10 +44,10 @@ it("keeps the rankings on phones and offers annual shares of the all-time leader
     removeEventListener: vi.fn(),
   }));
   render(<Leaderboards />);
-  const buy = within(screen.getByRole("region", { name: "Buy-Side Counsel" }));
+  const buy = within(screen.getByRole("region", { name: "Buy-side counsel" }));
   expect(buy.queryByRole("radio", { name: "Chart" })).toBeNull();
   fireEvent.click(buy.getByRole("radio", { name: "2026" }));
-  expect(buy.getByRole("table", { name: "Buy-Side Counsel, 2026" })).toBeTruthy();
+  expect(buy.getByRole("table", { name: "Buy-side counsel, 2026" })).toBeTruthy();
   fireEvent.click(buy.getByText("View annual values and shares"));
   const annual = within(await buy.findByRole("table", { name: /top 15 firms by all-time agreement count/ }));
   expect(annual.getByRole("columnheader", { name: "Other (ranks 8–15)" })).toBeTruthy();
@@ -56,15 +56,15 @@ it("keeps the rankings on phones and offers annual shares of the all-time leader
   fireEvent.click(buy.getByRole("radio", { name: "Value" }));
   expect(buy.getByRole("table", { name: /top 15 firms by all-time transaction value/ })).toBeTruthy();
   expect(buy.getByRole("cell", { name: "$60 (27.3%)" })).toBeTruthy();
-  const sell = within(screen.getByRole("region", { name: "Sell-Side Counsel" }));
+  const sell = within(screen.getByRole("region", { name: "Sell-side counsel" }));
   fireEvent.click(sell.getByText("View annual values and shares"));
   expect(await sell.findByRole("cell", { name: "3 (50.0%)" })).toBeTruthy();
   expect(screen.queryByRole("application")).toBeNull();
 });
 
 it.each([
-  ["Buy-Side Counsel", "Count", "agreement count", "16.7% of top 15", 15],
-  ["Sell-Side Counsel", "Value", "transaction value", "70.0% of top 3", 3],
+  ["Buy-side counsel", "Count", "agreement count", "16.7% of top 15", 15],
+  ["Sell-side counsel", "Value", "transaction value", "70.0% of top 3", 3],
 ] as const)("identifies the firms behind each annual share in %s by %s", async (name, metric, label, share, count) => {
   render(<ResponsiveContainer width={960} height={380}><Leaderboards /></ResponsiveContainer>);
   const panel = within(screen.getByRole("region", { name }));
@@ -75,7 +75,7 @@ it.each([
   expect(panel.getByText(share)).toBeTruthy();
   const basis = panel.getByText(new RegExp(`top ${count} firms by all-time ${label}`));
   expect(basis.closest(".sr-only")).toBeNull();
-  expect(panel.getByRole("img").getAttribute("aria-describedby")?.split(" ")).toContain(basis.id);
+  expect(panel.getByRole("group", { name: /stacked area chart/ }).getAttribute("aria-describedby")?.split(" ")).toContain(basis.id);
   fireEvent.click(panel.getByText("View annual values and shares"));
   const annual = within(await panel.findByRole("table"));
   expect(annual.getByRole("rowheader", { name: "2026" })).toBeTruthy();

@@ -39,8 +39,11 @@ from backend.auth.mcp_oauth_runtime import (
 )
 from backend.auth.mcp_runtime import mcp_resource_url
 from backend.auth.mcp_scopes import mcp_supported_scopes
+from backend.auth import identity_links
 from backend.core.errors import oauth_error
+from backend.core.runtime_utils import constant_time_equal, utc_now
 from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
+from backend.routes.auth.website_auth import TERMS_PROVIDER_SESSION, no_store, set_terms_prompt_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
 from backend.core.deps import AuthDeps
 
@@ -50,6 +53,13 @@ _OAUTH_LOOPBACK_REDIRECT_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # in this long — keeps the table from accumulating abandoned/spammed entries.
 _DCR_UNUSED_GRACE_HOURS = 24
 _DCR_INACTIVE_DAYS = 90
+# Past this many clients that were never used, the sweep keeps them for an hour only.
+_DCR_MAX_UNUSED_CLIENTS = 2_000
+# Anyone can register a client, and its redirect URIs are stored and shown on
+# the consent screen. Real clients register a few short ones.
+_DCR_MAX_REDIRECT_URIS = 20
+_DCR_REDIRECT_URI_MAX_LENGTH = 2048
+_DCR_REDIRECT_URIS_MAX_TOTAL_LENGTH = 8192
 # Matches the auth_oauth_clients.client_name column.
 _DCR_CLIENT_NAME_MAX_LENGTH = 255
 # Characters that would let a client disguise its name on the consent screen:
@@ -81,6 +91,7 @@ def register_mcp_oauth_routes(
     deps: AuthDeps,
     ensure_linked_zitadel_subject_for_user: Callable[..., str | None],
     linked_zitadel_subject_for_email: Callable[..., str | None],
+    refuse_if_signed_out_since: Callable[..., None],
 ) -> None:
     """Attach the MCP OAuth routes and their private helpers to ``auth_blp``.
 
@@ -173,7 +184,8 @@ def register_mcp_oauth_routes(
         return grant_type in normalized
 
     def _valid_oauth_redirect_uri(redirect_uri: str) -> bool:
-        if "\\" in redirect_uri:
+        # A URI has ASCII characters only; the table would store others as 12 each.
+        if "\\" in redirect_uri or not redirect_uri.isascii():
             return False
         try:
             parsed = urlparse(redirect_uri)
@@ -249,16 +261,20 @@ def register_mcp_oauth_routes(
         return resp
 
     def _touch_oauth_client_last_used(client_id: str) -> None:
-        """Best-effort: mark a DCR client as actively in use so the sweep keeps it."""
+        """Best-effort: mark a DCR client as actively in use so the sweep keeps it.
+
+        The savepoint keeps a failure away from the token or code that the same
+        transaction holds. Without it, the app would get one that was never stored.
+        """
         try:
-            deps.db.session.execute(
-                update(deps.AuthOAuthClient)
-                .where(deps.AuthOAuthClient.client_id == client_id)
-                .values(last_used_at=deps._utc_now())
-            )
+            with deps.db.session.begin_nested():
+                deps.db.session.execute(
+                    update(deps.AuthOAuthClient)
+                    .where(deps.AuthOAuthClient.client_id == client_id)
+                    .values(last_used_at=deps._utc_now())
+                )
         except SQLAlchemyError:
             current_app.logger.exception("Failed to update OAuth client last_used_at.")
-            deps.db.session.rollback()
 
     def _sweep_stale_oauth_clients() -> None:
         """Evict DCR clients that look abandoned: never-used past the grace
@@ -266,9 +282,13 @@ def register_mcp_oauth_routes(
         table doesn't grow without bound from spammed registrations. Failures
         are swallowed — sweep is a hygiene measure, not a correctness barrier."""
         now = deps._utc_now()
-        unused_cutoff = now - timedelta(hours=_DCR_UNUSED_GRACE_HOURS)
         inactive_cutoff = now - timedelta(days=_DCR_INACTIVE_DAYS)
         try:
+            unused = deps.AuthOAuthClient.query.filter(
+                deps.AuthOAuthClient.last_used_at.is_(None)
+            ).count()
+            grace_hours = 1 if unused > _DCR_MAX_UNUSED_CLIENTS else _DCR_UNUSED_GRACE_HOURS
+            unused_cutoff = now - timedelta(hours=grace_hours)
             stale_clients = deps.AuthOAuthClient.query.filter(
                 or_(
                     and_(
@@ -436,16 +456,34 @@ window.location.replace({json.dumps(login_url)});
         redirect_uris = data.get("redirect_uris")
         if not isinstance(redirect_uris, list) or not redirect_uris:
             return oauth_error(400, error="invalid_redirect_uri", description="redirect_uris must be a non-empty array.")
+        if len(redirect_uris) > _DCR_MAX_REDIRECT_URIS:
+            return oauth_error(
+                400,
+                error="invalid_redirect_uri",
+                description=f"redirect_uris must have at most {_DCR_MAX_REDIRECT_URIS} entries.",
+            )
         normalized_redirect_uris: list[str] = []
         for raw_uri in redirect_uris:
             if not isinstance(raw_uri, str) or not raw_uri.strip():
                 return oauth_error(400, error="invalid_redirect_uri", description="redirect_uris must contain only non-empty strings.")
             normalized = raw_uri.strip()
+            if len(normalized) > _DCR_REDIRECT_URI_MAX_LENGTH:
+                return oauth_error(
+                    400,
+                    error="invalid_redirect_uri",
+                    description=f"A redirect URI must be at most {_DCR_REDIRECT_URI_MAX_LENGTH} characters.",
+                )
             if not _valid_oauth_redirect_uri(normalized):
                 return oauth_error(400, error="invalid_redirect_uri", description="redirect_uris must be HTTPS URLs or HTTP loopback URLs without fragments.")
             if normalized in normalized_redirect_uris:
                 continue
             normalized_redirect_uris.append(normalized)
+        if sum(map(len, normalized_redirect_uris)) > _DCR_REDIRECT_URIS_MAX_TOTAL_LENGTH:
+            return oauth_error(
+                400,
+                error="invalid_redirect_uri",
+                description=f"redirect_uris must have at most {_DCR_REDIRECT_URIS_MAX_TOTAL_LENGTH} characters in total.",
+            )
         raw_client_name = data.get("client_name")
         client_name: str | None = None
         if raw_client_name is not None:
@@ -563,6 +601,7 @@ window.location.replace({json.dumps(login_url)});
         client_id and scope are validated server-side; the caller can't grant
         a scope the client didn't register for or that the server doesn't
         support."""
+        request_started_at = utc_now()
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
         data = request.get_json(silent=True)
@@ -589,7 +628,12 @@ window.location.replace({json.dumps(login_url)});
         now = deps._utc_now()
         normalized_scope = _normalize_granted_scope(scope)
         try:
-            existing = _user_grant_for_client(user_id=user.id, client_id=client.client_id)
+            refuse_if_signed_out_since(user=user, proven_since=request_started_at)
+            # A user has one row per client, so a consent after a disconnect
+            # reuses the revoked row.
+            existing = deps.AuthOAuthUserGrant.query.filter_by(
+                user_id=user.id, client_id=client.client_id
+            ).first()
             if existing is None:
                 grant = deps.AuthOAuthUserGrant(
                     user_id=user.id,
@@ -601,9 +645,13 @@ window.location.replace({json.dumps(login_url)});
                 stored_scope = normalized_scope
             else:
                 # Widen the existing grant to cover any additional scopes
-                # the user is approving in this round; never narrow.
-                merged = _oauth_scope_set(existing.scope) | _oauth_scope_set(normalized_scope)
-                stored_scope = " ".join(sorted(merged))
+                # the user is approving in this round; never narrow. A
+                # revoked grant starts again from this round's scopes.
+                stored_scope = (
+                    normalized_scope
+                    if existing.revoked_at is not None
+                    else _normalize_granted_scope(f"{existing.scope} {normalized_scope}")
+                )
                 existing.scope = stored_scope
                 existing.granted_at = now
                 existing.revoked_at = None
@@ -681,10 +729,22 @@ window.location.replace({json.dumps(login_url)});
 
         if not deps._user_has_current_legal_acceptances(user_id=user.id):
             next_path = _oauth_resume_authorize_path(pending_payload)
-            return redirect(
-                f"{deps._frontend_base_url()}/login?{urlencode({'next': next_path})}",
-                code=302,
+            # The login page sends a signed-in person straight to `next`. The
+            # `terms` parameter makes it show the terms prompt first, and the
+            # cookie lets that prompt finish for the account in this session.
+            params = urlencode({"next": next_path, "terms": "required"})
+            resp = make_response(
+                redirect(f"{deps._frontend_base_url()}/login?{params}", code=302)
             )
+            set_terms_prompt_cookie(
+                resp,
+                user_id=user.id,
+                next_path=next_path,
+                action="login",
+                provider_name=TERMS_PROVIDER_SESSION,
+                proven_since=utc_now(),
+            )
+            return no_store(resp)
         linked_subject = ensure_linked_zitadel_subject_for_user(user=user)
         if not linked_subject:
             linked_subject = linked_zitadel_subject_for_email(email=user.email)
@@ -770,6 +830,16 @@ window.location.replace({json.dumps(login_url)});
             token_payload["refresh_token"] = raw_refresh
         return token_payload
 
+    def _lock_token_user(user):
+        """Hold the user's row while a token is written.
+
+        A password reset takes the same lock and then ends every consent, so
+        check the consent after this. The first signing key is saved with a
+        commit, which would release the lock, so it comes first.
+        """
+        _ = _oauth_active_signing_key()
+        return identity_links.lock_user(deps, user)
+
     @auth_blp.post("/oauth/token")
     def oauth_token():
         deps._require_auth_db()
@@ -803,11 +873,19 @@ window.location.replace({json.dumps(login_url)});
             if auth_code.redirect_uri != redirect_uri:
                 return oauth_error(400, error="invalid_grant", description="OAuth redirect URI mismatch.")
             expected_challenge = _build_pkce_challenge(code_verifier)
-            if not secrets.compare_digest(expected_challenge, auth_code.code_challenge):
+            if not constant_time_equal(expected_challenge, auth_code.code_challenge):
                 return oauth_error(400, error="invalid_grant", description="OAuth PKCE verification failed.")
             user = deps.db.session.get(deps.AuthUser, auth_code.user_id)
             if user is None or not is_verified_account(user):
                 return oauth_error(400, error="invalid_grant", description="Linked Pandects account is not verified.")
+            user = _lock_token_user(user)
+            if not _user_has_grant_for_scope(
+                user_id=user.id, client_id=client.client_id, requested_scope=auth_code.scope
+            ):
+                deps.db.session.rollback()
+                return oauth_error(
+                    400, error="invalid_grant", description="Pandects access was removed. Connect again."
+                )
             # Atomic claim: only succeeds if used_at IS NULL. Prevents two concurrent
             # token exchanges from minting parallel tokens for the same code.
             claim_result = deps.db.session.execute(
@@ -864,6 +942,14 @@ window.location.replace({json.dumps(login_url)});
             user = deps.db.session.get(deps.AuthUser, refresh_record.user_id)
             if user is None or not is_verified_account(user):
                 return oauth_error(400, error="invalid_grant", description="Linked Pandects account is not verified.")
+            user = _lock_token_user(user)
+            if not _user_has_grant_for_scope(
+                user_id=user.id, client_id=client.client_id, requested_scope=refresh_record.scope
+            ):
+                deps.db.session.rollback()
+                return oauth_error(
+                    400, error="invalid_grant", description="Pandects access was removed. Connect again."
+                )
             # Atomic rotation: only succeeds if used_at IS NULL. A concurrent rotation
             # losing this race is treated as reuse and revokes the family.
             rotate_result = deps.db.session.execute(

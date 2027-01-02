@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -70,6 +70,28 @@ it("shows a failed tax taxonomy load and retries without losing the current filt
   }
 });
 
+it("offers another try only for a keyword search that ran out of time", async () => {
+  const fetch = vi.mocked(authFetch);
+  const original = fetch.getMockImplementation()!;
+  let message = "text_query matched too many sections to rank within the time limit. Use a longer or more distinctive "
+    + "phrase, or narrow the search to a filing date range with filed_after and filed_before.";
+  fetch.mockImplementation(async (input, init) => /taxonomy|filter-options/.test(String(input))
+    ? original(input, init)
+    : Response.json({ error: "validation_error", message }, { status: 422 }));
+  try {
+    showSearch("/search?q=the+company", false);
+    const retry = await screen.findByRole("button", { name: "Try again", hidden: true });
+    expect(document.body.textContent).toMatch(/longer or less common phrase, or choose fewer years/);
+    expect(document.body.textContent).not.toMatch(/text_query|filed_after/);
+    message = "Bad filter.";
+    fireEvent.click(retry);
+    expect((await screen.findAllByText(/could not run: Bad filter/)).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Try again", hidden: true })).toBeNull();
+  } finally {
+    fetch.mockImplementation(original);
+  }
+});
+
 it("opens the Tax taxonomy from the Tax query bar", () => {
   showSearch("/search?mode=tax", false);
   const link = screen.getByRole("link", { name: /About the clause taxonomy/ });
@@ -93,6 +115,15 @@ it("summarizes a linked phone search, preserves the filters, and focuses the fie
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
   const updated = screen.getByRole("button", { name: /Edit search: Sections · “indemnity” · 1 filter/ });
   expect(document.activeElement).toBe(updated);
+});
+
+it("moves focus to the results when a starter search takes its link away", async () => {
+  showSearch("/search", false);
+  const link = await screen.findByRole("link", { name: /^Reverse termination fee/ });
+  link.focus();
+  fireEvent.click(link);
+  await waitFor(() => expect(link.isConnected).toBe(false));
+  await waitFor(() => expect(document.activeElement?.id).toBe("search-results"));
 });
 
 it("hides the old mobile result count as soon as a filter changes", async () => {
@@ -145,4 +176,29 @@ it("leaves the full query bar in place on desktop", async () => {
   expect(await screen.findByText("0 sections")).toBeTruthy();
   expect(screen.getByDisplayValue("termination")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Edit search/ })).toBeNull();
+});
+
+it("returns to the keyword field after a keyboard clear, and leaves a mouse user alone", () => {
+  showSearch("/search?q=termination", false);
+  const clear = () => screen.getByRole("button", { name: "Clear keyword" });
+  fireEvent.click(clear(), { detail: 1 });
+  const input = screen.getByRole<HTMLInputElement>("searchbox");
+  expect(input.value).toBe("");
+  expect(document.activeElement).not.toBe(input);
+
+  fireEvent.change(input, { target: { value: "indemnity" } });
+  clear().focus();
+  fireEvent.click(clear(), { detail: 0 });
+  expect(input.value).toBe("");
+  expect(document.activeElement).toBe(input);
+});
+
+it("moves focus between Collapse filters and Expand filters", async () => {
+  showSearch("/search?mode=transactions", false);
+  for (const [used, next] of [["Collapse", "Expand"], ["Expand", "Collapse"]]) {
+    const button = await screen.findByRole("button", { name: `${used} filters` });
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: `${next} filters` })));
+  }
 });

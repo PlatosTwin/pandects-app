@@ -9,7 +9,7 @@ import { published } from "@/lib/published-release";
 
 export function BulkReleases({ dumps }: { dumps: DumpInfo[] }) {
   const { data, isPending: pending, refetch } = useChangelog();
-  const releases = data?.releases.slice(0, 3) ?? (pending ? published?.releases : undefined);
+  const releases = data?.releases.slice(0, 3) ?? published?.releases;
   const isPending = pending && !releases?.length;
 
   return (

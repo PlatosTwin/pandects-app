@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass
 from datetime import datetime, date, timedelta
@@ -14,6 +15,7 @@ from sqlalchemy import tuple_
 from sqlalchemy.exc import SQLAlchemyError
 
 from backend.services.usage_events import (
+    MAX_HELD_EVENTS,
     _increment_daily_usage,
     _init_latency_buckets,
     _latency_bucket_index,
@@ -24,6 +26,8 @@ from backend.services.usage_events import (
     build_usage_event,
     _persist_usage_event,
 )
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "UsageHourlyAggregate",
@@ -95,6 +99,8 @@ class UsageBuffer:
 
     def enqueue(self, event: UsageEvent) -> None:
         with self._lock:
+            if self._pending_count >= MAX_HELD_EVENTS:
+                return
             daily_key = (event.api_key_id, event.day)
             self._pending_daily[daily_key] = self._pending_daily.get(daily_key, 0) + 1
 
@@ -316,8 +322,10 @@ class UsageBuffer:
 
                 self._db.session.commit()
                 self._prune_request_events_if_due()
-            except SQLAlchemyError:
+            except Exception:
+                # Nothing may end this thread: the events would then stay in memory.
                 self._db.session.rollback()
+                logger.warning("usage_flush_failed", exc_info=True)
 
     _PRUNE_INTERVAL_SECONDS = 6 * 3600
 

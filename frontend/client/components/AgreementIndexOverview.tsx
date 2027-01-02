@@ -1,9 +1,11 @@
-import { Suspense, lazy, useEffect, useId, useMemo, useState } from "react";
+import { lazy, useEffect, useId, useMemo, useState } from "react";
 import { ChartPanel } from "@/components/ChartPanel";
 import {
   OverviewMetricLabel,
   StageLabel,
 } from "@/components/agreement-index/OverviewTooltips";
+import { LazyPart } from "@/components/LazyPart";
+import { PublishedFiguresNote, SlowFiguresNote } from "@/components/PublishedFiguresNote";
 import { EmptyState, ErrorState } from "@/components/StateMessage";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -95,7 +97,9 @@ function useNearViewport<T extends Element>(rootMargin = "300px") {
   return [ref, near] as const;
 }
 
-export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
+export function AgreementIndexOverview({ slowTotals, initialStatus, initialDealTypes }: {
+  /** The page still shows its built-in totals while the live ones load. */
+  slowTotals?: boolean;
   initialStatus?: AgreementStatusSummaryResponse;
   initialDealTypes?: AgreementDealTypeSummaryResponse;
 }) {
@@ -111,7 +115,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   // The deal-types panel sits below the fold: fetch its data as it nears view.
   const [dealTypesPanelRef, dealTypesPanelNear] = useNearViewport<HTMLDivElement>();
   const statusSummaryQuery = useAgreementStatusSummary();
-  const statusSummaryData = statusSummaryQuery.data ?? (statusSummaryQuery.isLoading ? initialStatus : undefined);
+  const statusSummaryData = statusSummaryQuery.data ?? initialStatus;
   const statusSummary = statusSummaryData?.years ?? EMPTY_STATUS_ROWS;
   const statusSummaryLoading = statusSummaryQuery.isLoading && !statusSummaryData;
   const statusSummaryError = statusSummaryQuery.error;
@@ -139,7 +143,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   ));
   const dealTypeSummaryQuery = useAgreementDealTypesSummary({ enabled: dealTypesPanelNear || refreshDeals });
   const dealTypeSummaryError = dealTypeSummaryQuery.error;
-  const deals = dealTypeSummaryQuery.data ?? (dealTypeSummaryError || refreshDeals ? undefined : initialDealTypes);
+  const deals = dealTypeSummaryQuery.data ?? (refreshDeals ? undefined : initialDealTypes);
   const dealTypeSummary = deals?.years ?? EMPTY_DEAL_TYPE_ROWS;
   const dealTypeSummaryLoading = dealTypeSummaryQuery.isLoading && !deals;
   const dealTypeSummaryLoaded = dealTypeSummaryQuery.isLoaded || !!deals;
@@ -217,9 +221,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   );
 
   const renderStagedChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
-    <Suspense
-      fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
-    >
+    <LazyPart name="This chart" className={CHART_HEIGHT_CLASS}>
       <ProcessingStatusChart
         className={className}
         data={stagedChartData}
@@ -229,7 +231,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
         yearRange={stagedYearRange}
         yearTicks={stagedYearTicks}
       />
-    </Suspense>
+    </LazyPart>
   );
 
   const renderStagedSummaryTable = (className?: string) => (
@@ -381,9 +383,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   );
 
   const renderDealTypeChart = (className?: string) => !hydrated ? <Skeleton className={CHART_HEIGHT_CLASS} /> : (
-    <Suspense
-      fallback={<Skeleton className={CHART_HEIGHT_CLASS} />}
-    >
+    <LazyPart name="This chart" className={CHART_HEIGHT_CLASS}>
       <DealTypesChart
         className={className}
         data={dealTypeChartData}
@@ -395,7 +395,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
         yearRange={dealTypeYearRange}
         yearTicks={dealTypeYearTicks}
       />
-    </Suspense>
+    </LazyPart>
   );
 
   const renderStageFunnelTable = (className?: string) => (
@@ -513,12 +513,18 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
   const dealTypeChartShown =
     !dealTypeSummaryLoading &&
     dealTypeSummaryLoaded &&
-    !dealTypeSummaryError &&
     dealTypeChartData.length > 0 &&
     dealTypeSeries.length > 0;
 
   return (
     <div className="space-y-8">
+      <SlowFiguresNote
+        parts={[
+          slowTotals && "totals",
+          !!initialStatus && statusSummaryQuery.isLoading && "status counts",
+          !!deals && dealTypeSummaryQuery.isLoading && "deal type counts",
+        ]}
+      />
       <ChartPanel
         id={stagedTitleId}
         title="Processing status"
@@ -538,7 +544,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
       >
         {statusSummaryLoading ? (
           renderPanelSkeleton("processing")
-        ) : statusSummaryError ? (
+        ) : statusSummaryError && !statusSummaryData ? (
           <ErrorState
             error={statusSummaryQuery.apiError ?? statusSummaryError}
             onRetry={() => void statusSummaryQuery.refetch()}
@@ -550,6 +556,9 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
           <div className="flex flex-col gap-4">
             {/* flex + gap, not space-y: the last child is an sr-only table, and
               Tailwind 4's space-y would add a gap after the visible content. */}
+            {statusSummaryError && !statusSummaryQuery.data && (
+              <PublishedFiguresNote />
+            )}
             {renderStagedSummaryTable()}
             {renderStagedChart()}
             {renderStageFunnelTable()}
@@ -629,7 +638,7 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
           {dealTypeSummaryLoading ||
           (!dealTypeSummaryLoaded && !dealTypeSummaryError) ? (
             renderPanelSkeleton("deals")
-          ) : dealTypeSummaryError ? (
+          ) : dealTypeSummaryError && !deals ? (
             <ErrorState
               error={dealTypeSummaryQuery.apiError ?? dealTypeSummaryError}
               onRetry={() => void dealTypeSummaryQuery.refetch()}
@@ -640,6 +649,9 @@ export function AgreementIndexOverview({ initialStatus, initialDealTypes }: {
           ) : (
             <div className="flex flex-col gap-4">
               {/* flex + gap, not space-y: see the staged section above. */}
+              {dealTypeSummaryError && !dealTypeSummaryQuery.data && (
+                <PublishedFiguresNote />
+              )}
               {renderDealTypeSummaryTable()}
               {renderDealTypeChart()}
               <div className="sr-only"><table id={dealTypeChartTableId}>

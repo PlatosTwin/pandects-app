@@ -3,18 +3,19 @@ import type { AgreementMetadata, SectionDetails } from "@/components/favorites/t
 import { isExcerptLocation, regionNames } from "@/components/reader/excerpt-location";
 import type { Favorite } from "@/lib/favorites-api";
 import { formatDateValue } from "@/lib/format-utils";
+import { searchText } from "@/lib/normalized-matches";
 
 export type GroupBy = "agreement" | "date" | "clause";
 
 export function indexExcerpts(
   favorites: Favorite[],
-  agreements: Record<string, AgreementMetadata | null>,
-  sections: Record<string, SectionDetails | null>,
+  agreements: Partial<Record<string, AgreementMetadata | null>>,
+  sections: Partial<Record<string, SectionDetails | null>>,
   loading: boolean,
 ) {
   const labels = new Map<string, string>();
   const rows = favorites.map((fav) => {
-    const agreement = fav.agreement_uuid ? agreements[fav.agreement_uuid] : null;
+    const agreement = fav.agreement_uuid ? agreements[fav.agreement_uuid] : undefined;
     const sectionId = contextString(fav, "section_uuid");
     const detail = sectionId ? sections[sectionId] : null;
     const section = detail?.agreement_uuid === fav.agreement_uuid ? detail : null;
@@ -37,10 +38,11 @@ export function indexExcerpts(
     }
     return {
       fav,
-      source: favoriteHeading(fav, agreement ?? null),
+      source: favoriteHeading(fav, agreement),
       target: agreement?.target ?? contextString(fav, "target"),
       acquirer: agreement?.acquirer ?? contextString(fav, "acquirer"),
       year: agreement?.year,
+      unavailable: agreement === null,
       title,
       quote: contextString(fav, "quote") ?? "",
       date: fav.created_at ? formatDateValue(fav.created_at) : "Date unavailable",
@@ -77,7 +79,7 @@ export function groupExcerpts(
   clauseIds: string[],
   search: string,
 ) {
-  const term = search.trim().toLowerCase();
+  const term = searchText(search);
   const groups = new Map<string, ExcerptRow[]>();
   let count = 0;
   let repeated = false;
@@ -86,7 +88,7 @@ export function groupExcerpts(
     const types = clauseIds.length ? row.types.filter((id) => clauseIds.includes(id)) : row.types;
     if (!types.length) continue;
     if (term && ![row.source, row.title, row.quote, row.fav.note, ...row.types.map((id) => labels[id])]
-      .some((text) => text?.toLowerCase().includes(term))) continue;
+      .some((text) => text && searchText(text).includes(term))) continue;
     count++;
     const keys = groupBy === "clause" ? types :
       [groupBy === "date" ? row.date : row.fav.agreement_uuid ?? row.fav.id];

@@ -10,10 +10,17 @@ exporter with `--check` so the committed files match.
 import json
 import re
 import unittest
+from pathlib import Path
+from typing import Any
+
+import yaml
 
 from backend.tests.support.app_case import AuthDbTestCase
+from backend.models.agreement_values import AGREEMENT_ENUM_VALUES
 from backend.scripts.export_openapi import render_specs
 from backend.schemas.ui_api import UI_OPERATIONS
+
+_PUBLISHED_SCHEMA = Path(__file__).resolve().parents[2] / "bulk" / "schema_docs" / "pandects.dbml"
 
 # `/v1` rules the web client never calls as JSON APIs: the MCP OAuth
 # authorization server (spec'd by RFC 8414 / OpenID discovery, not this API)
@@ -40,7 +47,8 @@ class OpenApiSpecCoverageTests(AuthDbTestCase):
     @classmethod
     def setUpClass(cls) -> None:
         super().setUpClass()
-        _public_yaml, ui_json = render_specs(cls.app)
+        public_yaml, ui_json = render_specs(cls.app)
+        cls.public_spec = yaml.safe_load(public_yaml)
         cls.ui_spec = json.loads(ui_json)
         cls.v1_rules = {
             (method.lower(), _openapi_path(rule.rule))
@@ -102,6 +110,46 @@ class OpenApiSpecCoverageTests(AuthDbTestCase):
         agreements = parameters("/v1/search/agreements")
         self.assertEqual(sections - agreements, {"metadata", "include_xml"})
         self.assertTrue({"text_query", "standard_id", "sort_direction"} <= agreements)
+
+    def _public_query_parameters(self) -> list[tuple[str, dict[str, Any]]]:
+        return [
+            (path, parameter)
+            for path, methods in self.public_spec["paths"].items()
+            for parameter in methods["get"].get("parameters", [])
+        ]
+
+    def test_every_query_parameter_has_a_description_or_a_list_of_values(self) -> None:
+        bare = [
+            f"{path} {parameter['name']}"
+            for path, parameter in self._public_query_parameters()
+            if not parameter.get("description")
+            and "enum" not in {**parameter["schema"], **parameter["schema"].get("items", {})}
+        ]
+        self.assertEqual(bare, [])
+
+    def test_deal_detail_filters_list_the_values_of_the_database(self) -> None:
+        published = dict(re.findall(r"^Enum (\w+) \{\n(.*?)^\}", _PUBLISHED_SCHEMA.read_text(), re.M | re.S))
+        for column, values in AGREEMENT_ENUM_VALUES.items():
+            self.assertEqual(re.findall(r'"(.+)"', published[column]), list(values), column)
+        seen = set()
+        for path, parameter in self._public_query_parameters():
+            name = parameter["name"]
+            if name not in AGREEMENT_ENUM_VALUES:
+                continue
+            seen.add(name)
+            with self.subTest(path=path, parameter=name):
+                # The schema must not list them: the endpoint accepts an unknown value.
+                self.assertNotIn("enum", parameter["schema"]["items"])
+                for value in AGREEMENT_ENUM_VALUES[name]:
+                    self.assertIn(f"`{value}`", parameter["description"])
+        self.assertEqual(seen, set(AGREEMENT_ENUM_VALUES))
+
+    def test_the_api_key_header_is_documented_and_optional(self) -> None:
+        scheme = self.public_spec["components"]["securitySchemes"]["ApiKey"]
+        self.assertEqual((scheme["type"], scheme["in"], scheme["name"]), ("apiKey", "header", "X-API-Key"))
+        self.assertEqual(self.public_spec["security"], [{}, {"ApiKey": []}])
+        # The web client signs in with a cookie, and the account routes refuse a key.
+        self.assertNotIn("security", self.ui_spec)
 
     def test_filing_date_filters_use_calendar_dates(self) -> None:
         for path in ("/v1/sections", "/v1/search/agreements", "/v1/agreements"):

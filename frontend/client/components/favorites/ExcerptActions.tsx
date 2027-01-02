@@ -14,7 +14,7 @@ import { besideSavedRow } from "./helpers";
 import { updateFavoriteInLists } from "./update-favorite-in-lists";
 import { cn } from "@/lib/utils";
 
-export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, openAction, onDeleted, pendingNote }: {
+export function ExcerptActions({ fav, userId, source, quote, reader = false, pinAction, openAction, onDeleted, pending }: {
   fav: Favorite;
   userId: string;
   source: string;
@@ -23,7 +23,11 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
   pinAction?: ReactNode;
   openAction?: ReactNode;
   onDeleted?: () => void;
-  pendingNote?: string;
+  /**
+   * A note typed before the page knew that the passage was saved. `sent` is the note of this
+   * person's own earlier save. `onKept` runs once this editor has the note.
+   */
+  pending?: { note: string; sent?: string | null; onKept: () => void };
 }) {
   const client = useQueryClient();
   const { deleteFavorite } = useFavorites();
@@ -31,14 +35,18 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
   const beside = useRef<HTMLElement>(null);
   const note = useNoteDraft(userId, fav);
   // The first read can find a saved passage while the user is typing.
-  // Keep both notes for review. Only an explicit save changes the favorite.
+  // Keep both notes for review, unless the saved one is an earlier text of
+  // the same note. Only an explicit save changes the favorite.
   const combined = useRef(false);
   useLayoutEffect(() => {
-    if (!pendingNote?.trim() || combined.current || note.saving) return;
+    if (!pending || combined.current || note.saving) return;
     combined.current = true;
-    const prior = note.draft?.text ?? fav.note;
-    note.edit(prior ? `${prior}\n\n${pendingNote}` : pendingNote);
-  }, [pendingNote, note, fav.note]);
+    if (pending.note.trim()) {
+      const prior = note.draft?.text ?? fav.note;
+      note.edit(prior && prior !== pending.sent ? `${prior}\n\n${pending.note}` : pending.note);
+    }
+    pending.onKept();
+  }, [pending, note, fav.note]);
   const remove = useMutation({
     gcTime: 0,
     // Fail offline so the dialog can close instead of queuing a delete.
@@ -64,7 +72,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
             note.save();
           }}
         >
-          {pendingNote?.trim() && (
+          {pending?.note.trim() && (
             <p role="status" className="text-sm">This passage was already saved. Review your note before saving.</p>
           )}
           <NoteTextarea
@@ -77,7 +85,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
           />
           <NoteSaveError draft={note.draft} />
           <div className="flex gap-2">
-            <FocusableButton size="sm" inactive={note.saving}>{note.saving ? "Saving…" : "Save note"}</FocusableButton>
+            <FocusableButton size="sm" inactive={note.saving || note.draft.status === "removed"}>{note.saving ? "Saving…" : "Save note"}</FocusableButton>
             <Button type="button" variant="ghost" size="sm" disabled={note.saving} onClick={note.cancel}>
               Cancel
             </Button>
@@ -118,6 +126,7 @@ export function ExcerptActions({ fav, userId, source, quote, reader = false, pin
               variant="ghost"
               className={cn("px-2 hover:text-destructive", !reader && "w-9 max-sm:size-10")}
               aria-label={reader ? "Delete" : "Remove"}
+              data-remove-saved
               title={reader ? undefined : "Remove excerpt"}
               onClick={() => {
                 remove.reset();

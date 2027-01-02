@@ -40,9 +40,9 @@ _UTILS_MODULES = (
 _TOOLS_MODULES = (
     "backfill_agreement_signatures",
     "backfill_auto_verify_edgar",
-    "build_dedupe_eval_corpus",
     "eval_dedupe_similarity",
     "reader_gold",
+    "row_fixes",
     "section_text_search_backfill",
     "toc_validation_audit",
     "xml_builder_change_report",

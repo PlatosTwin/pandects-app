@@ -15,6 +15,8 @@ Input    in/<uuid>.md      the known facts (parties, deal type, filing date,
                            and empty now), the first page, and the agreement
                            sections that state price, consideration and
                            structure
+         in/<uuid>.txt     the saved text of the agreement, all pages: validate
+                           compares the quotes with it
 Output   out/<uuid>.json   the web-search answer of the pipeline prompt
                            (`consideration_type`, `purchase_price`,
                            `target_public` ... `purpose`, `metadata_sources`),
@@ -30,6 +32,14 @@ Validate the asset's own parser and parameter builder
          for every value, a reason for every null, full USD amounts, and a
          model ID that looks exact. Validate copies `model` onto each citation
          that does not name its own, so every new citation says who wrote it.
+         Every citation needs an `excerpt`. When its address is the filing of the
+         agreement (`url` or `secondary_filing_url`, also at another EDGAR
+         address of the same file), each piece of the excerpt
+         must be in the saved text character for character
+         (`domain/citation_quotes.py`). Validate writes the result on the
+         citation as `quote_check`: "exact", or "no saved copy" for any other
+         source. An unchecked excerpt that reads like a comment gives a warning,
+         and so does a `merger_agreement` citation of another address.
 Apply    fills only empty fields. Stored values win: the judgment is merged
          over them, and an agreement whose stored values the merged answer
          would change is skipped. One stored value is replaceable: an
@@ -46,8 +56,9 @@ Apply    fills only empty fields. Stored values win: the judgment is merged
          within `PRICE_TOTAL_TOLERANCE` (1%, or $1) of it; legs that disagree
          are left empty, their reason records the conflict, the other fields
          are filled, and the agreement goes to `owner_actions.json`. Stored
-         citations (both JSON shapes), notes and run stats are kept, and a stored
-         citation never gets a model from a later answer. The merged answer goes through the asset's
+         citations (both JSON shapes, with or without an `excerpt`), notes and run
+         stats are kept, and a stored citation never gets a model or a
+         `quote_check` from a later answer. The merged answer goes through the asset's
          `build_tx_metadata_update_params_web_search_only` and its UPDATE
          (`web_search_update_sql`, which also sets `metadata = 1`,
          `metadata_sources` and `metadata_uncited_fields`), then the asset's
@@ -89,6 +100,7 @@ from etl.agent.review.base import REVIEW_LOG_TABLE, Contract, Printer, ReviewDir
 from etl.agent.review.metadata import _as_date, _clean_text
 from etl.agent.runtime import Runtime
 from etl.agent.state import chunked, fetch_states, not_in_pipeline_reason, verified_xml_reason
+from etl.domain.citation_quotes import missing_pieces, reads_like_a_comment
 from etl.domain.i_tx_metadata import (
     REQUIRED_KEYS_WEB_SEARCH,
     _dedupe_citations,
@@ -97,6 +109,7 @@ from etl.domain.i_tx_metadata import (
     _prefer_stored_citations,
     _set_output_field_value,
     parse_tx_metadata_response_text_web_search,
+    require_excerpts,
     stamp_citation_model,
 )
 from etl.domain.i_tx_metadata_schema import (
@@ -140,6 +153,12 @@ PAGE_CHARS = 5000
 SECTION_CHARS = 6000
 MAX_PRICE_SECTIONS = 4
 PREPARE_CHUNK = 50
+# `in/<uuid>.txt` holds the saved text of the agreement, which validate compares the quotes with.
+SAVED_TEXT_SUFFIX = ".txt"
+# The values of `quote_check` on a new citation. A citation stored before the check has no such key.
+QUOTE_EXACT = "exact"
+QUOTE_NO_SAVED_COPY = "no saved copy"
+PIECE_MAX_CHARS = 200
 # Legs agree with a stored total when their derived total is within this share of it (1%), or $1.
 PRICE_TOTAL_TOLERANCE = 0.01
 TOTAL_LEGS = ("purchase_price.cash", "purchase_price.stock", "purchase_price.assets", "purchase_price.rollover")
@@ -195,7 +214,7 @@ COLUMN_FIELDS = {column: field for field, column in FIELD_COLUMNS.items()}
 FIELD_PARAMS = {field: key for key, column in PARAM_COLUMNS.items() if (field := COLUMN_FIELDS.get(column))}
 BOOKKEEPING_COLUMNS = ("metadata_sources", "metadata_uncited_fields", "metadata")
 SELECT_COLUMNS = (
-    "agreement_uuid, target, acquirer, deal_type, filing_date, url, metadata, "
+    "agreement_uuid, target, acquirer, deal_type, filing_date, url, secondary_filing_url, metadata, "
     + ", ".join(PARAM_COLUMNS.values())
     + ", metadata_sources, metadata_uncited_fields"
 )
@@ -246,6 +265,7 @@ with web search and write what you find, with a source for every value.
 
 ## Files
 - `in/<uuid>.md`: one agreement: the known facts, then agreement passages.
+- `in/<uuid>.txt`: the full saved text of the same agreement. Copy quotes from the agreement here.
 - Write `out/<uuid>.json` for each input file. Finish and write one agreement before you start
   the next.
 
@@ -289,7 +309,17 @@ The pipeline's web-search answer, plus `model`, `confidence` and `null_reasons`:
   are not sure, prefer null with a reason.
 - A citation from the agreement uses the filing URL from the header, `source_type`
   `merger_agreement`, and the section in `locator`. Every citation `url` starts with http:// or
-  https://, and `excerpt` is a short quote.
+  https://.
+- `excerpt` is a short quote, copied from the source word for word. It never holds your own words: no
+  comment, no summary, no industry code, no remark in brackets. Put a comment in
+  `metadata_sources.notes`. To leave words out, or to go past a page number, join the pieces with
+  " ... ". When no sentence states the value (for example, that no fund owns the target), quote the
+  words you relied on, such as the ones that name the owners.
+- `validate` looks for each piece of an agreement quote in `in/<uuid>.txt`, character for character.
+  Only white space, straight or curly quotation marks, the kind of dash and a period at the end can
+  differ. Capital letters must match, and so must single and double quotation marks. A piece holds
+  whole numbers: "$1,250,000" is no quote of "$1,250,000,000". It rejects the file when a piece is not
+  there: copy the words again from `in/<uuid>.txt`.
 - Do not write "unknown" for `consideration_type` or `deal_status`: write null with a reason.
   Do not write 0 for `rollover` or `buyer_owned`: write null with a reason.
 - Prices are full USD amounts (4180000000, not 4.18).
@@ -318,7 +348,8 @@ in the prompt does not bind you, but stop when every field has a source or a rea
 ## The owner's rulings (they override the prompt)
 Price:
 - Legs follow the value at signing: each leg is the signed figure that holders receive. A leg the
-  sources do not print is null. Stock valued at a price no party states: the stock leg is null.
+  sources do not print is null. (The cash leg of a private target or carve-out has its own rule
+  below.) Stock valued at a price no party states: the stock leg is null.
   A per-share value that a party states as the value holders get (signing release, deck, or the
   agreement's own collar or reference price) times the printed share count makes the stock leg.
 - The review computes a new total from cash for a cash deal, stock for a stock deal, or the
@@ -329,11 +360,18 @@ Price:
 - Private target or carve-out: the price includes assumed or repaid debt. Use the printed base
   purchase price, also on a cash-free, debt-free basis, or the debt-inclusive value the parties
   announce, and not the smaller amount that reaches the sellers. The stock leg is the printed
-  stock amount. The cash leg is the printed cash part of that price, never the net amount after
-  debt is repaid. When no source prints it, compute it as that price less the other parts, but
-  only when each other part (stock, notes, rolled equity) has a printed amount or the price clause
-  rules it out. When a part has no stated size, do not compute cash: write null. Say in the notes
-  what the sellers receive.
+  stock amount. The cash leg is the rest of that price, and it is never the net amount after debt
+  is repaid. When the price is cash plus assumed debt or other liabilities that the announced
+  price counts, add them: "$500 million in cash plus the assumption of $90 million in pension
+  liabilities" is a cash leg of 590000000, `all_cash`, with nothing in `assets`. When debt is
+  repaid out of the printed price, that price already includes it: do not add it again. When the
+  sellers receive no cash, assumed debt makes no cash leg: write null. Compute the cash only when
+  each other part (stock, notes, rolled equity) has a printed amount or the price clause rules it
+  out. A sum or difference of printed figures has high confidence: cite each figure. When a part
+  has no stated size, do not compute. In a mixed deal, write the cash amount that a source prints
+  before debt is repaid, or null when none does. In an all-cash deal with rolled equity of unknown
+  size, write null, because the review would store the cash as the total. Say in the notes what
+  the sellers receive and, when a source states it, how much debt the cash leg includes.
 - For every mixed deal, account for cash, stock, and assets. Write 0 only when the price
   clause rules out that leg. Cite the clause and give the zero high confidence. For example,
   if the entire price is cash and stock, write 0 for assets. If sellers also receive notes
@@ -370,10 +408,20 @@ Public status and private equity:
 - A printed portfolio company that buys in its own name is the buyer: `acquirer_pe` is false.
 Dates and status:
 - `announce_date` is the day the public first learned of the served signed agreement, whatever the
-  gap after signing. A release or a filing must prove that day; the filing that first discloses
-  the agreement counts. It is not the date of an earlier letter of intent, offer or superseded
-  agreement. For an auction sale, it is the announcement of the signed agreement, not of the
-  winning bid. For an amended and restated agreement, it is the announcement of the restated
+  gap after signing. A release, a filing, or a news report that says a party announced the deal
+  that day must prove it. The earliest one counts. Do not take the filing day of the 8-K without a
+  check: the parties often announce a few days earlier, and sometimes more than a week. Read the
+  dateline of the attached release and the 8-K text ("issued a press release on", "previously
+  announced"). Search for the other party's release and for news from the signing day to the
+  filing day. When you find nothing earlier, the filing day of the 8-K is the date. For a private
+  target, a release or an 8-K after the closing can be the first disclosure. When there is no
+  release, news report or 8-K, use the filing day of the first 10-Q, 10-K, registration statement,
+  prospectus or proxy that discloses the signed agreement, and cite that filing. Do not use such a
+  periodic report, registration statement, prospectus or proxy when it is dated before the signing
+  or after the closing: write null and give the reason. Never write the signing day only because
+  no announcement was found. The date of an earlier letter of intent, offer or superseded
+  agreement never counts. For an auction sale, use the announcement of the signed agreement, not
+  of the winning bid. For an amended and restated agreement, use the announcement of the restated
   agreement.
 - `close_date` is the last closing of a staged deal. When sources prove only the month, null.
 - A deal that went dark, delisted or passed its deadline without closing is `cancelled`. A served
@@ -399,8 +447,9 @@ def _enum_lines() -> str:
                 lines.append(f"- `{name}`: {', '.join(f'`{v}`' for v in allowed)}, or null")
     lines += [
         "- `target_public`, `acquirer_public`, `target_pe`, `acquirer_pe`: true, false or null",
-        "- `target_industry`, `acquirer_industry`: a NAICS code as a string of 3 digits (2 when only the "
-        + "sector is known), or null",
+        "- `target_industry`, `acquirer_industry`: a NAICS 2017 code as a string of 3 digits (2 when only the "
+        + "sector is known; software and publishing are 511 and broadcasting is 515, not the 2022 "
+        + "codes 513 and 516), or null",
         "- `announce_date`, `close_date`: YYYY-MM-DD, or null",
         "- `purchase_price.<leg>`: at least 1,000 USD, null, or 0 for a confirmed absent cash, stock, or assets leg",
     ]
@@ -666,6 +715,32 @@ def _dropped_reason(field: str, value: Any, merged: dict[str, Any], filing: Any)
 # ---- validation helpers ---------------------------------------------------------
 
 
+# The end of an EDGAR address: the accession number, with or without dashes, and the file name.
+_EDGAR_FILE_RE = re.compile(r"/(\d{10})-?(\d{2})-?(\d{6})/([^/?&]+)(?:[?&].*)?$")
+
+
+def _document(url: str) -> str:
+    """What makes two addresses the same document.
+
+    EDGAR gives one exhibit several addresses (another CIK, dashes in the accession number, the
+    inline viewer), so the accession number and the file name name it. Any other address is taken
+    without its scheme, `www.`, fragment and case.
+    """
+    address = url.strip().split("#", 1)[0].lower()
+    if found := _EDGAR_FILE_RE.search(address):
+        return "".join(found.group(1, 2, 3)) + "/" + found.group(4)
+    return re.sub(r"^https?://(?:www\.)?", "", address).rstrip("/")
+
+
+def _own_documents(item: dict[str, Any]) -> set[str]:
+    """The filings of the agreement itself, from the manifest."""
+    return {_document(str(url)) for url in (item.get("url"), item.get("secondary_filing_url")) if url}
+
+
+def _answer_citations(judgment: Any) -> list[dict[str, Any]]:
+    return cast("list[dict[str, Any]]", judgment["answer"]["metadata_sources"]["citations"])
+
+
 def _check_number(field: str, value: Any, errors: list[str]) -> None:
     if value is None:
         return
@@ -775,6 +850,21 @@ class DealDetailsContract(Contract):
             for r in conn.execute(query, {"auuids": tuple(uuids)}).mappings().fetchall()
         }
 
+    def _fetch_saved_texts(self, conn: Connection, schema: str, uuids: list[str]) -> dict[str, str]:
+        """uuid -> the text of all saved pages; an agreement without any text is left out."""
+        query = text(
+            f"""
+            SELECT p.agreement_uuid, p.processed_page_content AS saved_text
+            FROM {schema}.pages p
+            WHERE p.agreement_uuid IN :auuids
+            ORDER BY p.agreement_uuid, p.page_order
+            """
+        ).bindparams(bindparam("auuids", expanding=True))
+        pages: dict[str, list[str]] = {}
+        for r in conn.execute(query, {"auuids": tuple(uuids)}).mappings().fetchall():
+            pages.setdefault(str(r["agreement_uuid"]).lower(), []).append(str(r["saved_text"] or ""))
+        return {u: "\n".join(found) for u, found in pages.items() if any(page.strip() for page in found)}
+
     def _fetch_price_sections(self, conn: Connection, schema: str, uuids: list[str]) -> dict[str, list[dict[str, str]]]:
         """Sections of the latest verified XML whose titles name price, consideration or structure."""
         title_sql = " OR ".join(f"LOWER(s.section_title) LIKE '%{word}%'" for word in _PRICE_TITLE_LIKE)
@@ -816,6 +906,7 @@ class DealDetailsContract(Contract):
             agreements = self._fetch_agreements(conn, schema, chunk)
             first_pages = self._fetch_first_pages(conn, schema, chunk)
             sections = self._fetch_price_sections(conn, schema, chunk)
+            saved_texts = self._fetch_saved_texts(conn, schema, chunk)
             dated = [u for u in chunk if not _is_empty(agreements[u]["announce_date"])]
             written = stand_in_announce_dates(conn, schema, dated)
             for agreement_uuid in chunk:
@@ -869,9 +960,14 @@ class DealDetailsContract(Contract):
                 if not found:
                     lines += ["## section: (no price or consideration section found; read the filing)", ""]
                 _ = rdir.input_path(agreement_uuid).write_text("\n".join(lines))
+                saved_text = saved_texts.get(agreement_uuid.lower())
+                if saved_text is not None:
+                    _ = rdir.input_path(agreement_uuid, SAVED_TEXT_SUFFIX).write_text(saved_text, encoding="utf-8")
                 items[agreement_uuid] = {
                     "filing_date": filing.isoformat() if filing else None,
                     "url": row["url"],
+                    "secondary_filing_url": row["secondary_filing_url"],
+                    "saved_text": saved_text is not None,
                     "empty_fields": empty,
                     "announce_stand_in": stand_in.isoformat() if stand_in else None,
                     "metadata": int(row["metadata"] or 0),
@@ -967,6 +1063,7 @@ class DealDetailsContract(Contract):
         # The asset's own parameter builder, strict: what it rejects, this rejects.
         filing = item.get("filing_date")
         try:
+            require_excerpts(obj)
             strict = build_tx_metadata_update_params(
                 agreement_uuid=agreement_uuid, tx_metadata_obj={**obj, "deal_type": None}, filing_date=filing
             )
@@ -976,6 +1073,14 @@ class DealDetailsContract(Contract):
             notes.append(
                 f"deal_status pending will not be stored: the filing is {PENDING_MAX_AGE_YEARS} or more years old"
             )
+        own = _own_documents(item)
+        for index, c in enumerate(cast("list[dict[str, Any]]", citations)):
+            if c["source_type"].strip() == "merger_agreement" and _document(c["url"]) not in own:
+                notes.append(
+                    f"warning: metadata_sources.citations[{index}] ({c['field']}): source_type is merger_agreement, "
+                    + "but the address is not a filing of this agreement, so its quote is not checked. For a quote "
+                    + "from this agreement, use the filing URL from the header"
+                )
         empty = set(item.get("empty_fields", FIELDS))
         stand_in = _as_date(item.get("announce_stand_in"))
         judged_announce = _as_date(values["announce_date"])
@@ -1000,6 +1105,45 @@ class DealDetailsContract(Contract):
             "null_reasons": {f: null_reasons[f].strip() for f in FIELDS if f in null_reasons},
         }
         return judgment, notes
+
+    def validate_inputs(self, agreement_uuid: str, judgment: Any, rdir: ReviewDir, manifest: dict[str, Any]) -> list[str]:
+        """Compare each quote from the agreement with its saved text; write `quote_check` on every citation."""
+        item = manifest["items"][agreement_uuid]
+        path = rdir.input_path(agreement_uuid, SAVED_TEXT_SUFFIX)
+        has_copy = item.get("saved_text")
+        if has_copy is None or (has_copy and not path.is_file()):
+            # Never "no saved copy" here: the pipeline can hold the text that this folder lacks.
+            return [
+                f"in/{path.name} is missing, so the quotes cannot be checked: prepare a new folder and "
+                + "copy the out/ files into it"
+            ]
+        saved_text = path.read_text(encoding="utf-8") if has_copy else ""
+        own = _own_documents(item) if has_copy else set[str]()
+        found: list[str] = []
+        for index, citation in enumerate(_answer_citations(judgment)):
+            if _document(citation["url"]) not in own:
+                citation["quote_check"] = QUOTE_NO_SAVED_COPY
+                continue
+            citation["quote_check"] = QUOTE_EXACT
+            for piece in missing_pieces(citation["excerpt"], saved_text):
+                shown = piece if len(piece) <= PIECE_MAX_CHARS else piece[: PIECE_MAX_CHARS - 3] + "..."
+                found.append(
+                    f"metadata_sources.citations[{index}] ({citation['field']}): the excerpt is not in the saved "
+                    + f"text of the agreement word for word: {json.dumps(shown, ensure_ascii=False)}. Copy it from "
+                    + f"in/{path.name}: capital letters, single or double quotation marks and whole numbers must "
+                    + 'match; use " ... " to pass a page number or to leave words out'
+                )
+        return found
+
+    def input_notes(self, agreement_uuid: str, judgment: Any) -> list[str]:
+        """Warn of an unchecked excerpt that reads like the judge's own comment."""
+        _ = agreement_uuid
+        return [
+            f"warning: metadata_sources.citations[{index}] ({citation['field']}): the excerpt reads like a comment, and "
+            + "no saved copy of the source exists to check it. Make sure that it is a quote"
+            for index, citation in enumerate(_answer_citations(judgment))
+            if citation.get("quote_check") == QUOTE_NO_SAVED_COPY and reads_like_a_comment(citation["excerpt"])
+        ]
 
     # ---- apply ---------------------------------------------------------------
 

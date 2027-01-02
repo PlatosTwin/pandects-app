@@ -213,6 +213,7 @@ def _summary(entities: CompanyEntities) -> dict[str, Any]:
         "links": len(entities.links),
         "links_by_method": dict(sorted(Counter(link.method for link in entities.links).items())),
         "skipped_names": len(entities.skipped),
+        "unmatched_joins": entities.unmatched_joins,
     }
 
 

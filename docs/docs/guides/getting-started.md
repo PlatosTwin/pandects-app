@@ -1,7 +1,7 @@
 ---
 id: getting-started
 title: Getting started with the Pandects REST API
-sidebar_label: Getting Started
+sidebar_label: Getting started
 description: Search SEC-filed M&A agreements and sections with curl. Learn when to use an API key, how to page through results, and how to identify a data release.
 sidebar_position: 1
 ---
@@ -35,13 +35,26 @@ curl -H "X-API-Key: $PANDECTS_API_KEY" \
   "https://api.pandects.org/v1/sections?page_size=25"
 ```
 
-Check `access.tier` in this response. It should be `api_key`. Anonymous requests for a single agreement receive redacted XML, except for the [example agreement](https://pandects.org/#example) on the home page. [Listing agreements](../pandects/list-agreements.api.mdx) with `include_xml=true` requires authentication.
+Check `access.tier` in this response. It should be `api_key`. Anonymous requests for a single agreement receive redacted XML, except for the [example agreement](https://pandects.org/#example) on the home page. [Listing agreements](../pandects/list-agreements.api.mdx) with `include_xml=true` requires authentication and returns at most 10 agreements per page.
+
+### Request limits
+
+The API limits the number of requests per minute. Without a key, the limit is for your IP address. For IPv6, addresses in the same /64 network share it. All API keys of one account share one limit.
+
+| Requests per minute | Without a key | Signed in | With an API key |
+| --- | --- | --- | --- |
+| Search: `/v1/sections`, `/v1/search/agreements`, and `/v1/tax-clauses` together | 300 | 600 | 1,200 |
+| `/v1/agreements/<id>`, its `/sections`, and its `/reader-index`: each | 60 | 120 | 300 |
+| `/v1/changelog`, `/v1/dumps`, and the `/v1/taxonomy` endpoints together | 300 | 300 | 300 |
+| All other endpoints together | 60 | 120 | 300 |
+
+Above a limit, the API answers `429`. The `Retry-After` header gives the number of whole seconds to wait. The limits can change, and each server process counts its own requests, so you can sometimes send more. Do not rely on a fixed number: when you get a `429`, wait and try again.
 
 ## Response conventions
 
 - `200`: request succeeded
 - `422`: a query or path parameter failed validation
-- For errors, check the HTTP status and the `error` field. See [Error Models](./error-model.md) for codes and retry guidance.
+- For errors, check the HTTP status and the `error` field. See [Error models](./error-model.md) for codes and retry guidance.
 
 ## Data provenance
 
@@ -49,7 +62,7 @@ The `X-Pandects-Dump-Hash` header identifies the public dump that matches the ve
 
 Four endpoints also include `dump_version.hash` and `dump_version.dump_ts` in the JSON response by default: `/v1/sections`, `/v1/agreements`, `/v1/search/agreements`, and `/v1/tax-clauses`. Pass `include_dump=false` to omit the body field. This leaves the header unchanged.
 
-During a restore or when the release cannot be verified, both the header and the body field can be absent. A successful response alone does not identify the release. See [Request Patterns](./request-patterns.md#track-data-provenance-across-requests) for a command that prints the header.
+During a restore or when the release cannot be verified, both the header and the body field can be absent. A successful response alone does not identify the release. See [Request patterns](./request-patterns.md#track-data-provenance-across-requests) for a command that prints the header.
 
 ## For LLMs and agents
 

@@ -83,7 +83,7 @@ export function UsageCard({
               variant="outline"
               size="sm"
               aria-label="Usage time range"
-              className="justify-start"
+              className="flex-wrap justify-start"
             >
               <ToggleGroupItem value="1w" disabled={accountDataBootstrapping}>
                 1W
@@ -155,7 +155,6 @@ export function UsageCard({
                   color: "hsl(var(--chart-1))",
                 },
               }}
-              role="img"
               aria-describedby={tableId}
               aria-label={`Usage chart for ${USAGE_RANGE_LABELS[usagePeriod]}, filtered to ${selectedUsageKeyLabel}.`}
             >

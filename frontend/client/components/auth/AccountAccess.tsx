@@ -1,34 +1,47 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { TurnstileWidget } from "@/components/auth/TurnstileWidget";
 import { useCaptcha } from "@/hooks/use-captcha";
 import { PageShell } from "@/components/PageShell";
 import { cn } from "@/lib/utils";
 import { eyebrowClassName } from "@/components/ui/eyebrow";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { StepTitle } from "@/components/auth/StepTitle";
+import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { FocusableButton } from "@/components/ui/focusable-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import { useAuth } from "@/hooks/use-auth";
 import {
   signupWithPassword,
+  fetchPendingLegalDocuments,
   finalizeZitadelWebsiteAuth,
   loginWithPassword,
   resendEmailVerification,
   startZitadelGoogleWebsiteAuth,
 } from "@/lib/auth-api";
-import { navigateToNextPath, nextPathRequiresDocumentNavigation, safeNextPath } from "@/lib/auth-next";
+import {
+  navigateToNextPath,
+  nextPathHref,
+  nextPathRequiresDocumentNavigation,
+  PROVIDER_NEXT_KEY,
+  safeNextPath,
+} from "@/lib/auth-next";
 import { useFinishSession } from "@/components/auth/SessionRecovery";
 import { prewarmAuthBackend, withAuthWakeRetry } from "@/lib/auth-wake";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
+import { writeSessionStorage } from "@/lib/storage";
 
 type AuthState =
-  | { kind: "form" }
-  | { kind: "legal"; email: string }
+  | { kind: "form"; termsExpired?: boolean }
+  | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[] }
   | { kind: "verify"; email: string };
+
+const linkClassName = "text-primary underline underline-offset-4 hover:text-primary/80";
 
 function GoogleMark() {
   return (
@@ -72,6 +85,13 @@ function AccessForm({ signup }: { signup: boolean }) {
     () => new URLSearchParams(location.search).get("email") ?? "",
     [location.search],
   );
+  // The OAuth authorize route sends a signed-in person here with `terms` when
+  // the account has not accepted the current legal documents. Going back to
+  // `next` first would only return here.
+  const termsRequired = useMemo(
+    () => new URLSearchParams(location.search).get("terms") === "required",
+    [location.search],
+  );
   const [state, setState] = useState<AuthState>({ kind: "form" });
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
@@ -108,7 +128,31 @@ function AccessForm({ signup }: { signup: boolean }) {
     };
   }, []);
 
+  const signedInTerms =
+    termsRequired && status === "authenticated" && user !== null && state.kind === "form";
+  const pendingTerms = useQuery({
+    queryKey: ["legal-pending", user?.id],
+    queryFn: () => fetchPendingLegalDocuments(),
+    enabled: signedInTerms,
+    // Offline, a paused request would keep the page on "Checking your session".
+    networkMode: "always",
+    gcTime: 0,
+    retry: false,
+  });
+  const legal =
+    state.kind === "legal"
+      ? state
+      : signedInTerms && !pendingTerms.isPending
+        ? {
+            email: user.email,
+            documentsChanged: true,
+            pendingDocuments: pendingTerms.data?.documents,
+          }
+        : null;
+  // The terms were accepted in another tab, or the person came back to this address.
+  const termsAccepted = signedInTerms && pendingTerms.data?.documents.length === 0;
   const useExistingSession = status === "authenticated" && !submitting &&
+    (!termsRequired || termsAccepted) &&
     (state.kind === "form" || state.email === user?.email);
   useEffect(() => {
     if (recovery || !useExistingSession || !nextPathRequiresDocumentNavigation(nextPath)) {
@@ -146,6 +190,8 @@ function AccessForm({ signup }: { signup: boolean }) {
         setState({
           kind: "legal",
           email: result.user.email,
+          documentsChanged: result.legal_documents_changed,
+          pendingDocuments: result.legal_pending_documents,
         });
         return;
       }
@@ -173,6 +219,7 @@ function AccessForm({ signup }: { signup: boolean }) {
       const { authorize_url } = await withAuthWakeRetry(() =>
         startZitadelGoogleWebsiteAuth(nextPath),
       );
+      writeSessionStorage(PROVIDER_NEXT_KEY, nextPath);
       openProvider(authorize_url);
     } catch (err) {
       setGoogleSubmitting(false);
@@ -181,7 +228,7 @@ function AccessForm({ signup }: { signup: boolean }) {
   };
 
   const submitLegal = async () => {
-    if (state.kind !== "legal" || !legalCheckedAtMs) return;
+    if (!legal || !legalCheckedAtMs) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -192,13 +239,23 @@ function AccessForm({ signup }: { signup: boolean }) {
       if (result.status === "verification_required") {
         setState({
           kind: "verify",
-          email: state.email,
+          email: legal.email,
         });
         return;
       }
       await finishSession(result);
     } catch (err) {
-      setError(errorMessage(err, String(err)));
+      const expired = isApiError(err) && err.code === "terms_prompt_expired";
+      if (expired && signedInTerms) {
+        setError("This page expired.");
+      } else if (expired) {
+        setLegalAccepted(false);
+        setLegalCheckedAtMs(null);
+        setState({ kind: "form", termsExpired: true });
+        setError(`This page expired. Please ${signup ? "create your account" : "sign in"} again.`);
+      } else {
+        setError(errorMessage(err, String(err)));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -223,27 +280,49 @@ function AccessForm({ signup }: { signup: boolean }) {
       }, 30_000);
     } catch (err) {
       setError(errorMessage(err, String(err)));
+      // The step keeps the button, so the person can try again.
+      setState({ kind: "verify", email: targetEmail });
     } finally {
       setResending(false);
     }
   };
 
+  if (
+    !submitting &&
+    state.kind === "form" &&
+    ((termsRequired && status === "loading") || (signedInTerms && pendingTerms.isPending))
+  ) {
+    return (
+      <PageShell title="Sign in" layout="form">
+        <p role="status" className="border-t border-border pt-6 text-sm text-muted-foreground">
+          Checking your session…
+        </p>
+      </PageShell>
+    );
+  }
+
   const mode = signup ? "signup" : "login";
+  const accountQuery = state.kind === "verify"
+    ? `email=${encodeURIComponent(state.email)}&next=${encodeURIComponent(nextPath)}`
+    : "";
+  const updateTitle = legal ? legalUpdateTitle(legal.documentsChanged, legal.pendingDocuments) : null;
   return (
     <PageShell
-      title={signup ? "Create account" : "Sign in"}
+      title={updateTitle ? <StepTitle>{updateTitle}</StepTitle> : signup ? "Create account" : "Sign in"}
       description={
-        !signup && status === "anonymous"
+        !signup && !legal && status === "anonymous"
           ? "Sign in to Pandects to manage API keys, review usage, and unlock full access."
           : undefined
       }
       layout="form"
     >
       <div className="grid gap-6">
-        {error ? (
+        {error && !legal ? (
           <Alert variant="destructive">
             <AlertTitle as="h2">
-              {signup ? "Could not create account" : state.kind === "form" ? "Could not sign in" : "Could not finish sign-in"}
+              {state.kind === "verify"
+                ? "Could not send the email"
+                : signup ? "Could not create account" : "Could not sign in"}
             </AlertTitle>
             <AlertDescription>
               <div className="grid gap-3">
@@ -265,27 +344,42 @@ function AccessForm({ signup }: { signup: boolean }) {
             </AlertDescription>
           </Alert>
         ) : null}
-        {state.kind === "legal" ? (
+        {legal ? (
           <LegalAcceptancePrompt
-            email={state.email}
+            email={legal.email}
+            documentsChanged={legal.documentsChanged}
+            pendingDocuments={legal.pendingDocuments}
             checked={legalAccepted}
-            disabled={submitting}
+            submitting={submitting}
+            error={error}
+            errorAction={
+              signedInTerms ? (
+                // The address that asked for the terms gives this browser a new prompt.
+                <a href={nextPathHref(nextPath)} className="text-primary underline underline-offset-4">
+                  Open the terms again
+                </a>
+              ) : null
+            }
             onCheckedChange={(checked) => {
               setLegalAccepted(checked);
               setLegalCheckedAtMs(checked ? Date.now() : null);
             }}
             onSubmit={() => void submitLegal()}
-            submitLabel={submitting ? "Finishing sign-in…" : "Continue"}
           />
         ) : state.kind === "verify" ? (
           <div className="w-full border-t border-border pt-6">
             <div className="grid gap-4">
               <div>
-                <h2 className="text-base font-medium">Check your email</h2>
+                <h2 className="text-base font-medium">
+                  <StepTitle>Check your email</StepTitle>
+                </h2>
+                {/* The server gives a new and an existing account the same answer. The owner of
+                    an account that is already verified gets an email that says so. Do not say
+                    more here. */}
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Verify the email for{" "}
-                  <span className="font-medium text-foreground">{state.email}</span> to finish
-                  activating the account, then sign in.
+                  A new account for{" "}
+                  <span className="font-medium text-foreground">{state.email}</span> gets an email
+                  with a link. Open the link to verify your address.
                 </p>
               </div>
               <div>
@@ -296,44 +390,35 @@ function AccessForm({ signup }: { signup: boolean }) {
                   disabled={resending || resendCooldown}
                 >
                   {resending
-                    ? "Resending verification email…"
+                    ? "Requesting…"
                     : resendCooldown
-                      ? "Verification email sent"
-                      : "Resend verification email"}
+                      ? "New email requested"
+                      : "Request a new email"}
                 </Button>
               </div>
-              <div className="text-sm text-muted-foreground">
-                Already verified?{" "}
-                <button
-                  type="button"
-                  className="text-primary underline underline-offset-4 hover:text-primary/80"
-                  onClick={() => {
-                    setEmail(state.email);
-                    setPassword("");
-                    setError(null);
-                    setState({ kind: "form" });
-                    navigate(
-                      `/login?email=${encodeURIComponent(state.email)}&next=${encodeURIComponent(nextPath)}`,
-                      { replace: true },
-                    );
-                  }}
-                >
+              <p className="text-sm text-muted-foreground">
+                Already have an account?{" "}
+                <Link replace to={`/login?${accountQuery}`} className={linkClassName}>
                   Sign in
-                </button>
+                </Link>{" "}
+                or{" "}
+                <Link to={`/reset-password?${accountQuery}`} className={linkClassName}>
+                  reset your password
+                </Link>
                 .
-              </div>
+              </p>
             </div>
           </div>
         ) : (
           <div className="w-full border-t border-border pt-6">
-            <div className="grid gap-5">
-              <div className="grid gap-6">
+            <div className="grid grid-cols-1 gap-5">
+              <div className="grid grid-cols-1 gap-6">
                 <div>
                   <Button
                     onClick={() => void startGoogle()}
                     disabled={submitting || googleSubmitting}
                     variant="outline"
-                    className="h-11 w-full px-5 shadow-raised"
+                    className="h-auto min-h-11 w-full whitespace-normal px-5 shadow-raised"
                   >
                     <GoogleMark />
                     {googleSubmitting ? "Redirecting…" : "Continue with Google"}
@@ -341,7 +426,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                 </div>
                 <div className={cn("flex items-center gap-4", eyebrowClassName)}>
                   <div className="flex-1 border-t border-border" aria-hidden="true" />
-                  <span>{signup ? "or sign up with email" : "or sign in with email"}</span>
+                  <span className="text-center">{signup ? "or sign up with email" : "or sign in with email"}</span>
                   <div className="flex-1 border-t border-border" aria-hidden="true" />
                 </div>
               </div>
@@ -385,7 +470,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <div className="flex items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                     <Label
                       htmlFor={`${mode}-password`}
                       className="text-sm/5 font-medium text-foreground/90"
@@ -409,6 +494,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                     aria-describedby={signup ? "signup-password-help" : undefined}
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
+                    autoFocus={state.kind === "form" && state.termsExpired}
                     required
                     className="h-11 bg-card"
                   />
@@ -420,9 +506,10 @@ function AccessForm({ signup }: { signup: boolean }) {
                 )}
                 {signup && <TurnstileWidget {...captcha.field} />}
                 <div className="pt-1">
-                  <Button
+                  <FocusableButton
                     type="submit"
-                    disabled={submitting || googleSubmitting || captcha.pending}
+                    disabled={googleSubmitting || captcha.pending}
+                    inactive={submitting}
                     className="h-11 w-full"
                   >
                     {submitting ? (
@@ -431,7 +518,7 @@ function AccessForm({ signup }: { signup: boolean }) {
                         {signup ? "Creating account…" : "Signing in…"}
                       </span>
                     ) : signup ? "Create account" : "Sign in"}
-                  </Button>
+                  </FocusableButton>
                 </div>
               </form>
 

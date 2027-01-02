@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from sqlalchemy import text
 
-
+from backend.tests.support.assertions import assert_error
 from backend.tests.support.main_dataset import MainRoutesTestCase
 
 
@@ -163,6 +163,34 @@ class TaxClauseRoutesTests(MainRoutesTestCase):
         self.assertEqual(len(body.get("clauses", [])), 2)
         self.assertEqual(body["clauses"][0]["clause_uuid"], "clause-a1-1")
         self.assertEqual(body["clauses"][1]["standard_ids"], ["tax_treatment"])
+
+    def test_a_tax_clause_read_of_an_unknown_record_matches_its_siblings(self):
+        missing_section = "00000000-0000-0000-0000-0000000000ff"
+        for path in (
+            "/v1/agreements/missing",
+            "/v1/agreements/missing/sections",
+            "/v1/agreements/missing/tax-clauses",
+            f"/v1/sections/{missing_section}",
+            f"/v1/sections/{missing_section}/tax-clauses",
+        ):
+            with self.subTest(path=path):
+                assert_error(self, self.client.get(path), 404, "not_found")
+        # A served record without tax clauses is not missing.
+        def run(statement: str) -> None:
+            with self.app.app_context(), self.app_module.db.engine.begin() as conn:
+                conn.execute(text(statement))
+
+        self.addCleanup(run, "DELETE FROM sections WHERE section_uuid = '00000000-0000-0000-0000-000000000004'")
+        run(
+            "INSERT INTO sections (agreement_uuid, section_uuid, article_title, section_title, xml_content, xml_version) "
+            "SELECT 'a2', '00000000-0000-0000-0000-000000000004', 'I', 'Notices', '<section/>', version "
+            "FROM xml WHERE agreement_uuid = 'a2' AND latest = 1"
+        )
+        for path in ("/v1/agreements/a2", "/v1/sections/00000000-0000-0000-0000-000000000004"):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.get(path).status_code, 200)
+                response = self.client.get(f"{path}/tax-clauses")
+                self.assertEqual((response.status_code, response.get_json()), (200, {"clauses": []}))
 
     def test_paging_hint_preserves_representations_in_the_complete_list(self):
         for kind, item_id in (("agreements", "a1"), ("sections", "00000000-0000-0000-0000-000000000001")):

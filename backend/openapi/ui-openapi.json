@@ -16,14 +16,10 @@
           {
             "in": "query",
             "name": "year",
-            "description": "Agreement year filter. Repeat query key for multiple values.",
+            "description": "Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
-              "example": [
-                2022,
-                2023
-              ],
               "items": {
                 "type": "integer"
               }
@@ -35,6 +31,7 @@
           {
             "in": "query",
             "name": "year_min",
+            "description": "Earliest filing year to include (inclusive).",
             "schema": {
               "type": "integer",
               "default": null,
@@ -47,6 +44,7 @@
           {
             "in": "query",
             "name": "year_max",
+            "description": "Latest filing year to include (inclusive).",
             "schema": {
               "type": "integer",
               "default": null,
@@ -85,13 +83,10 @@
           {
             "in": "query",
             "name": "target",
-            "description": "Exact target company names to include.",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`.",
             "schema": {
               "type": "array",
               "default": [],
-              "example": [
-                "Slack Technologies, Inc."
-              ],
               "items": {
                 "type": "string"
               }
@@ -103,13 +98,10 @@
           {
             "in": "query",
             "name": "acquirer",
-            "description": "Exact acquirer company names to include.",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`.",
             "schema": {
               "type": "array",
               "default": [],
-              "example": [
-                "salesforce.com, inc."
-              ],
               "items": {
                 "type": "string"
               }
@@ -126,8 +118,7 @@
               "type": "array",
               "default": [],
               "example": [
-                "ma.termination.fee.target",
-                "ma.termination.fee.reverse"
+                "ma.termination.fee.target"
               ],
               "items": {
                 "type": "string"
@@ -296,6 +287,7 @@
           {
             "in": "query",
             "name": "transaction_consideration",
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -310,6 +302,7 @@
           {
             "in": "query",
             "name": "target_type",
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -324,6 +317,7 @@
           {
             "in": "query",
             "name": "acquirer_type",
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -338,6 +332,7 @@
           {
             "in": "query",
             "name": "target_counsel",
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -353,6 +348,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -368,6 +364,7 @@
           {
             "in": "query",
             "name": "target_industry",
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -382,6 +379,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -396,6 +394,7 @@
           {
             "in": "query",
             "name": "deal_status",
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -410,6 +409,7 @@
           {
             "in": "query",
             "name": "attitude",
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -424,6 +424,7 @@
           {
             "in": "query",
             "name": "deal_type",
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -438,6 +439,7 @@
           {
             "in": "query",
             "name": "purpose",
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -552,7 +554,7 @@
             "schema": {
               "type": "string",
               "default": null,
-              "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
+              "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b",
               "nullable": true
             },
             "required": false
@@ -560,11 +562,11 @@
           {
             "in": "query",
             "name": "text_query",
-            "description": "Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
+            "description": "Literal section-text query that ignores case, accents, and whether quotes and apostrophes are straight or curly. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
             "schema": {
               "type": "string",
               "default": null,
-              "example": "material adverse effect",
+              "example": "termination fee",
               "nullable": true
             },
             "required": false
@@ -636,6 +638,7 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "maximum": 10000000,
               "example": 1
             },
             "required": false
@@ -726,7 +729,7 @@
           {
             "in": "query",
             "name": "include_xml",
-            "description": "When true, include full agreement XML for each result.",
+            "description": "When true, include full agreement XML for each result, with at most 10 results per page.",
             "schema": {
               "type": "boolean",
               "default": false
@@ -736,6 +739,7 @@
           {
             "in": "query",
             "name": "year",
+            "description": "Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -802,6 +806,7 @@
           {
             "in": "query",
             "name": "target",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -816,6 +821,7 @@
           {
             "in": "query",
             "name": "acquirer",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -986,6 +992,7 @@
           {
             "in": "query",
             "name": "transaction_consideration",
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1000,6 +1007,7 @@
           {
             "in": "query",
             "name": "target_type",
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1014,6 +1022,7 @@
           {
             "in": "query",
             "name": "acquirer_type",
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1028,6 +1037,7 @@
           {
             "in": "query",
             "name": "target_counsel",
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1043,6 +1053,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1058,6 +1069,7 @@
           {
             "in": "query",
             "name": "target_industry",
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1072,6 +1084,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1086,6 +1099,7 @@
           {
             "in": "query",
             "name": "deal_status",
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1100,6 +1114,7 @@
           {
             "in": "query",
             "name": "attitude",
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1114,6 +1129,7 @@
           {
             "in": "query",
             "name": "deal_type",
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1128,6 +1144,7 @@
           {
             "in": "query",
             "name": "purpose",
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1180,6 +1197,7 @@
           {
             "in": "query",
             "name": "agreement_uuid",
+            "description": "Filter to one agreement UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1190,6 +1208,7 @@
           {
             "in": "query",
             "name": "section_uuid",
+            "description": "Filter to one section UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1210,13 +1229,10 @@
           {
             "in": "query",
             "name": "standard_id",
-            "description": "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
+            "description": "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
             "schema": {
               "type": "array",
               "default": [],
-              "example": [
-                "ma.termination.fee.target"
-              ],
               "items": {
                 "type": "string"
               }
@@ -1261,7 +1277,7 @@
             "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
             "schema": {
               "type": "string",
-              "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
+              "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b",
               "nullable": true
             },
             "required": false
@@ -1273,6 +1289,8 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "minimum": 0,
+              "maximum": 5,
               "example": 1
             },
             "required": false
@@ -1317,6 +1335,8 @@
         {
           "in": "path",
           "name": "agreement_uuid",
+          "description": "UUID of the agreement, from a search or a list.",
+          "example": "0fda38e0-7c88-50ad-ae06-b69ce29d868e",
           "required": true,
           "schema": {
             "type": "string",
@@ -1353,6 +1373,8 @@
         {
           "in": "path",
           "name": "agreement_uuid",
+          "description": "UUID of the agreement, from a search or a list.",
+          "example": "0fda38e0-7c88-50ad-ae06-b69ce29d868e",
           "required": true,
           "schema": {
             "type": "string",
@@ -1370,7 +1392,7 @@
             "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
             "schema": {
               "type": "string",
-              "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
+              "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b",
               "nullable": true
             },
             "required": false
@@ -1382,6 +1404,8 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "minimum": 0,
+              "maximum": 5,
               "example": 1
             },
             "required": false
@@ -1416,6 +1440,8 @@
         {
           "in": "path",
           "name": "agreement_uuid",
+          "description": "UUID of the agreement, from a search or a list.",
+          "example": "0fda38e0-7c88-50ad-ae06-b69ce29d868e",
           "required": true,
           "schema": {
             "type": "string",
@@ -1452,6 +1478,8 @@
         {
           "in": "path",
           "name": "agreement_uuid",
+          "description": "UUID of the agreement, from a search or a list.",
+          "example": "0fda38e0-7c88-50ad-ae06-b69ce29d868e",
           "required": true,
           "schema": {
             "type": "string",
@@ -1488,6 +1516,8 @@
         {
           "in": "path",
           "name": "section_uuid",
+          "description": "UUID of the section, from a section search or an agreement's section list.",
+          "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b",
           "required": true,
           "schema": {
             "type": "string",
@@ -1524,6 +1554,8 @@
         {
           "in": "path",
           "name": "section_uuid",
+          "description": "UUID of the section, from a section search or an agreement's section list.",
+          "example": "4bdef534-165d-57b3-80b2-16b1ff93ade5",
           "required": true,
           "schema": {
             "type": "string",
@@ -1538,6 +1570,7 @@
           {
             "in": "query",
             "name": "year",
+            "description": "Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1552,6 +1585,7 @@
           {
             "in": "query",
             "name": "target",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1566,6 +1600,7 @@
           {
             "in": "query",
             "name": "acquirer",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1754,6 +1789,7 @@
           {
             "in": "query",
             "name": "transaction_consideration",
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1768,6 +1804,7 @@
           {
             "in": "query",
             "name": "target_type",
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1782,6 +1819,7 @@
           {
             "in": "query",
             "name": "acquirer_type",
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1796,6 +1834,7 @@
           {
             "in": "query",
             "name": "target_counsel",
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1811,6 +1850,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1826,6 +1866,7 @@
           {
             "in": "query",
             "name": "target_industry",
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1840,6 +1881,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1854,6 +1896,7 @@
           {
             "in": "query",
             "name": "deal_status",
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1868,6 +1911,7 @@
           {
             "in": "query",
             "name": "attitude",
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1882,6 +1926,7 @@
           {
             "in": "query",
             "name": "deal_type",
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1896,6 +1941,7 @@
           {
             "in": "query",
             "name": "purpose",
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -1948,6 +1994,7 @@
           {
             "in": "query",
             "name": "agreement_uuid",
+            "description": "Filter to one agreement UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1958,6 +2005,7 @@
           {
             "in": "query",
             "name": "section_uuid",
+            "description": "Filter to one section UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1968,6 +2016,7 @@
           {
             "in": "query",
             "name": "clause_uuid",
+            "description": "Filter to one tax clause UUID.",
             "schema": {
               "type": "string",
               "default": null,
@@ -1989,6 +2038,7 @@
           {
             "in": "query",
             "name": "count_mode",
+            "description": "`auto` can reuse a recent total. `exact` counts again. If the count times out, the total is approximate in both modes. Check count_metadata.",
             "schema": {
               "type": "string",
               "default": "auto",
@@ -2029,15 +2079,18 @@
           {
             "in": "query",
             "name": "page",
+            "description": "1-based page number.",
             "schema": {
               "type": "integer",
-              "default": 1
+              "default": 1,
+              "maximum": 10000000
             },
             "required": false
           },
           {
             "in": "query",
             "name": "page_size",
+            "description": "Page size. Effective max is 10 for unauthenticated callers and 100 for authenticated callers.",
             "schema": {
               "type": "integer",
               "default": 25
@@ -2087,14 +2140,10 @@
           {
             "in": "query",
             "name": "year",
-            "description": "Agreement year filter. Repeat query key for multiple values.",
+            "description": "Filing year. Repeat the query key for multiple values, such as `year=2022&year=2023`.",
             "schema": {
               "type": "array",
               "default": [],
-              "example": [
-                2022,
-                2023
-              ],
               "items": {
                 "type": "integer"
               }
@@ -2106,6 +2155,7 @@
           {
             "in": "query",
             "name": "year_min",
+            "description": "Earliest filing year to include (inclusive).",
             "schema": {
               "type": "integer",
               "default": null,
@@ -2118,6 +2168,7 @@
           {
             "in": "query",
             "name": "year_max",
+            "description": "Latest filing year to include (inclusive).",
             "schema": {
               "type": "integer",
               "default": null,
@@ -2156,13 +2207,10 @@
           {
             "in": "query",
             "name": "target",
-            "description": "Exact target company names to include.",
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`.",
             "schema": {
               "type": "array",
               "default": [],
-              "example": [
-                "Slack Technologies, Inc."
-              ],
               "items": {
                 "type": "string"
               }
@@ -2174,13 +2222,10 @@
           {
             "in": "query",
             "name": "acquirer",
-            "description": "Exact acquirer company names to include.",
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`.",
             "schema": {
               "type": "array",
               "default": [],
-              "example": [
-                "salesforce.com, inc."
-              ],
               "items": {
                 "type": "string"
               }
@@ -2197,8 +2242,7 @@
               "type": "array",
               "default": [],
               "example": [
-                "ma.termination.fee.target",
-                "ma.termination.fee.reverse"
+                "ma.termination.fee.target"
               ],
               "items": {
                 "type": "string"
@@ -2367,6 +2411,7 @@
           {
             "in": "query",
             "name": "transaction_consideration",
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2381,6 +2426,7 @@
           {
             "in": "query",
             "name": "target_type",
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2395,6 +2441,7 @@
           {
             "in": "query",
             "name": "acquirer_type",
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2409,6 +2456,7 @@
           {
             "in": "query",
             "name": "target_counsel",
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2424,6 +2472,7 @@
           {
             "in": "query",
             "name": "acquirer_counsel",
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2439,6 +2488,7 @@
           {
             "in": "query",
             "name": "target_industry",
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2453,6 +2503,7 @@
           {
             "in": "query",
             "name": "acquirer_industry",
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2467,6 +2518,7 @@
           {
             "in": "query",
             "name": "deal_status",
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2481,6 +2533,7 @@
           {
             "in": "query",
             "name": "attitude",
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2495,6 +2548,7 @@
           {
             "in": "query",
             "name": "deal_type",
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2509,6 +2563,7 @@
           {
             "in": "query",
             "name": "purpose",
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error.",
             "schema": {
               "type": "array",
               "default": [],
@@ -2576,7 +2631,7 @@
             "schema": {
               "type": "string",
               "default": null,
-              "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467",
+              "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b",
               "nullable": true
             },
             "required": false
@@ -2584,11 +2639,11 @@
           {
             "in": "query",
             "name": "text_query",
-            "description": "Case-insensitive literal section-text query. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
+            "description": "Literal section-text query that ignores case, accents, and whether quotes and apostrophes are straight or curly. It searches the body of a section, not the article or section heading, so a section with the words only in its heading does not match. To find a clause by its subject, filter by `standard_id`, which returns labeled agreements only. A single trailing `*` on a word enables prefix matching. Boolean-looking punctuation is tokenized as literal separators rather than interpreted as operators.",
             "schema": {
               "type": "string",
               "default": null,
-              "example": "material adverse effect",
+              "example": "termination fee",
               "nullable": true
             },
             "required": false
@@ -2661,6 +2716,7 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "maximum": 10000000,
               "example": 1
             },
             "required": false
@@ -2710,7 +2766,7 @@
         ],
         "operationId": "searchAgreements",
         "summary": "Search agreements with matched section previews",
-        "description": "Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). Every row includes the full agreement metadata."
+        "description": "Searches agreements with the same structured filters as `/v1/sections`, including taxonomy IDs and `text_query`, and returns one row per agreement. With `standard_id`, `section_uuid`, or `text_query`, an agreement matches when at least one of its latest sections matches them all; `match_count` counts those sections and `matched_sections` previews the first three in document order (with `text_query`, each snippet is centered on the match and `matched_terms` lists the matched text). `text_query` searches section bodies, not headings. Every row includes the full agreement metadata."
       }
     },
     "/v1/taxonomy": {
@@ -2752,7 +2808,7 @@
         ],
         "operationId": "getTaxonomy",
         "summary": "Retrieve clause taxonomy",
-        "description": "Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID) and, below L3, its `children`."
+        "description": "Returns the hierarchical Pandects clause taxonomy: nodes keyed by label, each carrying its `id` (standard ID). Nodes in the first two of the three levels also carry their `children`."
       }
     },
     "/v1/taxonomy/counts": {
@@ -2894,7 +2950,7 @@
         ],
         "operationId": "getCounsel",
         "summary": "Retrieve canonical counsel names",
-        "description": "Returns canonical counsel IDs and names for counsel entities referenced across agreements."
+        "description": "Returns canonical counsel IDs and names for the law firms named on at least one served agreement."
       }
     },
     "/v1/dumps": {
@@ -3003,6 +3059,75 @@
         }
       }
     },
+    "/v1/agreement-pages": {
+      "get": {
+        "tags": [
+          "ui-data"
+        ],
+        "operationId": "getAgreementPages",
+        "summary": "Agreements by filing year, for the list pages and the sitemaps",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementPagesResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "year",
+            "description": "Filing year. Without it, only `years` is returned.",
+            "schema": {
+              "type": "integer"
+            },
+            "required": false
+          }
+        ]
+      }
+    },
+    "/v1/agreement-pages/{agreement_uuid}": {
+      "get": {
+        "tags": [
+          "ui-data"
+        ],
+        "operationId": "getAgreementPage",
+        "summary": "What the page of one agreement shows without its full text",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgreementPageResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "agreement_uuid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/v1/agreements-index": {
       "get": {
         "tags": [
@@ -3034,6 +3159,7 @@
             "schema": {
               "type": "integer",
               "default": 1,
+              "maximum": 10000000,
               "example": 1
             },
             "required": false
@@ -3280,7 +3406,7 @@
           {
             "in": "query",
             "name": "query",
-            "description": "Case-insensitive prefix.",
+            "description": "The start of any word of the name. Names that start with it come first.",
             "schema": {
               "type": "string"
             },
@@ -3446,6 +3572,31 @@
         }
       }
     },
+    "/v1/auth/logout/everywhere": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "postAuthLogoutEverywhere",
+        "summary": "Revoke every session and disconnect every MCP app",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthStatusResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
+          }
+        },
+        "description": "API keys keep working."
+      }
+    },
     "/v1/auth/login/password": {
       "post": {
         "tags": [
@@ -3503,7 +3654,7 @@
             "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         },
-        "description": "Returns `verification_required` or `legal_required`.",
+        "description": "Returns `legal_required` for a new and for an existing email. The user id in the answer is a placeholder.",
         "requestBody": {
           "required": true,
           "content": {
@@ -3557,7 +3708,7 @@
           "auth"
         ],
         "operationId": "postAuthPasswordResetConfirm",
-        "summary": "Set a new password with a reset code",
+        "summary": "Set a new password with a reset code, sign out every browser and disconnect MCP apps",
         "responses": {
           "200": {
             "description": "Success",
@@ -3771,6 +3922,30 @@
                 "$ref": "#/components/schemas/AuthZitadelCompleteBody"
               }
             }
+          }
+        }
+      }
+    },
+    "/v1/auth/legal/pending": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "getAuthLegalPending",
+        "summary": "List the legal documents the user still has to accept",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthPendingLegalDocumentsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/DEFAULT_ERROR"
           }
         }
       }
@@ -5636,6 +5811,7 @@
           },
           "count_metadata": {
             "type": "object",
+            "description": "How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `fulltext_candidate_count` is a maximum: it counts the sections that contain the indexed words of a phrase in any order. `table_estimate` is a database estimate.",
             "additionalProperties": {}
           },
           "interpretation": {
@@ -6335,6 +6511,10 @@
           "confidence": {
             "type": "string",
             "description": "`high`, or `low` for common words like \"Law\"."
+          },
+          "use_count": {
+            "type": "integer",
+            "description": "With `is_redacted`: how often the whole agreement uses the term, hidden text included."
           }
         },
         "required": [
@@ -6731,6 +6911,7 @@
           },
           "count_metadata": {
             "type": "object",
+            "description": "How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. When the total is approximate, `method` says what it is. `filtered_lower_bound` is a minimum. `table_estimate`, for a search without filters, is a database estimate.",
             "additionalProperties": {}
           },
           "total_pages": {
@@ -7058,7 +7239,7 @@
           },
           "count_metadata": {
             "type": "object",
-            "description": "How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. With `text_query`, a total too expensive to count in time is reported as a lower bound (`method: filtered_lower_bound`, `total_count_is_approximate: true`).",
+            "description": "How total_count was computed: `mode` (exact/estimated), `method`, `planning_reliability`, `exact_count_requested`. A total that takes too long to count is reported as a lower bound (`method: filtered_lower_bound`, `total_count_is_approximate: true`).",
             "additionalProperties": {}
           },
           "dump_version": {
@@ -7409,6 +7590,414 @@
           "pages",
           "processed_agreements",
           "sections"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageYear": {
+        "type": "object",
+        "properties": {
+          "year": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "year"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageListItem": {
+        "type": "object",
+        "properties": {
+          "agreement_uuid": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer": {
+            "type": "string",
+            "nullable": true
+          },
+          "filing_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "announce_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "deal_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "transaction_price_total": {
+            "type": "number",
+            "nullable": true
+          },
+          "indexable": {
+            "type": "boolean",
+            "description": "Both parties are known and the agreement has at least ten sections."
+          },
+          "modified_date": {
+            "type": "string",
+            "description": "ISO date of the last change to the deal details or the text.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "acquirer",
+          "agreement_uuid",
+          "announce_date",
+          "deal_type",
+          "filing_date",
+          "indexable",
+          "modified_date",
+          "target",
+          "transaction_price_total"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPagesResponse": {
+        "type": "object",
+        "properties": {
+          "years": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageYear"
+            }
+          },
+          "year": {
+            "type": "integer"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageListItem"
+            }
+          }
+        },
+        "required": [
+          "years"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageCounsel": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "acquirer": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "acquirer",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageSection": {
+        "type": "object",
+        "properties": {
+          "section_uuid": {
+            "type": "string",
+            "nullable": true
+          },
+          "title": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "section_uuid",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageArticle": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageSection"
+            }
+          }
+        },
+        "required": [
+          "sections",
+          "title"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageLink": {
+        "type": "object",
+        "properties": {
+          "agreement_uuid": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer": {
+            "type": "string",
+            "nullable": true
+          },
+          "filing_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "announce_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "deal_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "transaction_price_total": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "acquirer",
+          "agreement_uuid",
+          "announce_date",
+          "deal_type",
+          "filing_date",
+          "target",
+          "transaction_price_total"
+        ],
+        "additionalProperties": false
+      },
+      "AgreementPageResponse": {
+        "type": "object",
+        "properties": {
+          "target_industry_label": {
+            "type": "string",
+            "description": "NAICS description of `target_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved.",
+            "nullable": true
+          },
+          "acquirer_industry_label": {
+            "type": "string",
+            "description": "NAICS description of `acquirer_industry`. A code with no catalog entry of its own rolls up to its 2-digit sector; null when the value cannot be resolved.",
+            "nullable": true
+          },
+          "agreement_uuid": {
+            "type": "string"
+          },
+          "year": {
+            "type": "integer",
+            "nullable": true
+          },
+          "target": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer": {
+            "type": "string",
+            "nullable": true
+          },
+          "filing_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "prob_filing": {
+            "type": "number",
+            "nullable": true
+          },
+          "filing_company_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "filing_company_cik": {
+            "type": "string",
+            "nullable": true
+          },
+          "form_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "exhibit_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "transaction_price_total": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_stock": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_cash": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_assets": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_rollover": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_price_buyer_owned": {
+            "type": "number",
+            "nullable": true
+          },
+          "transaction_consideration": {
+            "type": "string",
+            "nullable": true
+          },
+          "target_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "target_industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "acquirer_industry": {
+            "type": "string",
+            "nullable": true
+          },
+          "announce_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "close_date": {
+            "type": "string",
+            "nullable": true
+          },
+          "deal_status": {
+            "type": "string",
+            "nullable": true
+          },
+          "attitude": {
+            "type": "string",
+            "nullable": true
+          },
+          "deal_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "purpose": {
+            "type": "string",
+            "nullable": true
+          },
+          "target_pe": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "A named private equity buyout sponsor holds a majority stake in the target or controls it. Values are 1 for yes, 0 for no, and null for unknown.",
+            "nullable": true
+          },
+          "acquirer_pe": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "The acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name does not qualify. Values are 1 for yes, 0 for no, and null for unknown.",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "indexable": {
+            "type": "boolean",
+            "description": "Both parties are known and the agreement has at least ten sections."
+          },
+          "modified_date": {
+            "type": "string",
+            "description": "ISO date of the last change to the deal details or the text.",
+            "nullable": true
+          },
+          "counsel": {
+            "$ref": "#/components/schemas/AgreementPageCounsel"
+          },
+          "opening": {
+            "type": "array",
+            "description": "The first paragraphs of the body, before its first article.",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outline": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageArticle"
+            }
+          },
+          "related": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgreementPageLink"
+            }
+          }
+        },
+        "required": [
+          "acquirer",
+          "acquirer_industry",
+          "acquirer_pe",
+          "acquirer_type",
+          "agreement_uuid",
+          "announce_date",
+          "attitude",
+          "close_date",
+          "counsel",
+          "deal_status",
+          "deal_type",
+          "exhibit_type",
+          "filing_company_cik",
+          "filing_company_name",
+          "filing_date",
+          "form_type",
+          "indexable",
+          "modified_date",
+          "opening",
+          "outline",
+          "prob_filing",
+          "purpose",
+          "related",
+          "target",
+          "target_industry",
+          "target_pe",
+          "target_type",
+          "transaction_consideration",
+          "transaction_price_assets",
+          "transaction_price_buyer_owned",
+          "transaction_price_cash",
+          "transaction_price_rollover",
+          "transaction_price_stock",
+          "transaction_price_total",
+          "url",
+          "year"
         ],
         "additionalProperties": false
       },
@@ -8032,14 +8621,14 @@
           },
           "target_industries": {
             "type": "array",
-            "description": "Distinct target NAICS codes.",
+            "description": "Distinct target NAICS codes, with the two-digit sector of each.",
             "items": {
               "type": "string"
             }
           },
           "acquirer_industries": {
             "type": "array",
-            "description": "Distinct acquirer NAICS codes.",
+            "description": "Distinct acquirer NAICS codes, with the two-digit sector of each.",
             "items": {
               "type": "string"
             }
@@ -8214,6 +8803,34 @@
         ],
         "additionalProperties": false
       },
+      "AuthPendingLegalDocument": {
+        "type": "object",
+        "properties": {
+          "document": {
+            "type": "string",
+            "enum": [
+              "tos",
+              "privacy",
+              "license"
+            ]
+          },
+          "current_version": {
+            "type": "string",
+            "description": "Version to accept, as an ISO date."
+          },
+          "accepted_version": {
+            "type": "string",
+            "description": "Newest version the user accepted, or null.",
+            "nullable": true
+          }
+        },
+        "required": [
+          "accepted_version",
+          "current_version",
+          "document"
+        ],
+        "additionalProperties": false
+      },
       "AuthFlowResponse": {
         "type": "object",
         "properties": {
@@ -8223,21 +8840,33 @@
               "authenticated",
               "legal_required",
               "verification_required",
+              "password_required",
               "mcp_token"
             ],
-            "description": "`authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only)."
+            "description": "`authenticated` (session issued), `legal_required` (accept the terms via `/v1/auth/zitadel/finalize`), `verification_required` (check email), `password_required` (`/v1/auth/email/verify/confirm` only: send the same code again with a new `password`), or `mcp_token` (`/v1/auth/zitadel/complete` in the MCP-token flow only)."
           },
           "next_path": {
             "type": "string",
             "description": "Where the client goes next."
           },
           "user": {
-            "description": "Present for every status except `mcp_token`.",
+            "description": "Present for every status except `mcp_token` and `password_required`.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/AuthUser"
               }
             ]
+          },
+          "legal_documents_changed": {
+            "type": "boolean",
+            "description": "`status=legal_required` after a proven sign-in: true when the account accepted an earlier version of the legal documents. Absent in the sign-up answer."
+          },
+          "legal_pending_documents": {
+            "type": "array",
+            "description": "`status=legal_required` after a proven sign-in: the documents to accept, with the version that the user accepted before. Absent in the sign-up answer.",
+            "items": {
+              "$ref": "#/components/schemas/AuthPendingLegalDocument"
+            }
           },
           "session_token": {
             "type": "string",
@@ -8278,10 +8907,12 @@
           },
           "first_name": {
             "type": "string",
+            "maxLength": 200,
             "nullable": true
           },
           "last_name": {
             "type": "string",
+            "maxLength": 200,
             "nullable": true
           },
           "next": {
@@ -8327,6 +8958,10 @@
           },
           "password": {
             "type": "string"
+          },
+          "sign_out_only": {
+            "type": "boolean",
+            "description": "Send true after a `sign_out_incomplete` error to repeat only the sign-out. The password does not change again."
           }
         },
         "required": [
@@ -8344,6 +8979,10 @@
           },
           "code": {
             "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "description": "A new password for the account, 8 to 128 characters. Send it after a `password_required` answer."
           },
           "next": {
             "type": "string"
@@ -8432,6 +9071,21 @@
             "type": "string"
           }
         },
+        "additionalProperties": false
+      },
+      "AuthPendingLegalDocumentsResponse": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthPendingLegalDocument"
+            }
+          }
+        },
+        "required": [
+          "documents"
+        ],
         "additionalProperties": false
       },
       "AuthLegalAcceptance": {
@@ -9170,6 +9824,7 @@
           },
           "note": {
             "type": "string",
+            "maxLength": 10000,
             "nullable": true
           },
           "context": {
@@ -9293,6 +9948,7 @@
         "properties": {
           "agreement_uuids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
@@ -9356,6 +10012,7 @@
         "properties": {
           "section_uuids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
@@ -9433,6 +10090,7 @@
         "properties": {
           "note": {
             "type": "string",
+            "maxLength": 10000,
             "nullable": true
           },
           "base_note": {
@@ -9504,6 +10162,7 @@
         "properties": {
           "favorite_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
@@ -9546,12 +10205,14 @@
         "properties": {
           "favorite_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
           },
           "project_ids": {
             "type": "array",
+            "maxItems": 20,
             "items": {
               "type": "string"
             }
@@ -9594,12 +10255,14 @@
         "properties": {
           "favorite_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
           },
           "tag_ids": {
             "type": "array",
+            "maxItems": 20,
             "items": {
               "type": "string"
             }
@@ -9681,6 +10344,7 @@
         "properties": {
           "tag_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
@@ -9696,6 +10360,7 @@
         "properties": {
           "project_ids": {
             "type": "array",
+            "maxItems": 5000,
             "items": {
               "type": "string"
             }
@@ -9888,6 +10553,14 @@
             }
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "ApiKey": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Key",
+        "description": "Optional. An API key from your Pandects account raises the page size and rate limits and returns full agreement text."
       }
     }
   }

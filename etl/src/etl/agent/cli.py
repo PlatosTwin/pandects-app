@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
@@ -24,13 +25,24 @@ from typing import Any
 
 from sqlalchemy import text
 
-from etl.agent.runtime import Runtime, WriterBusyError, build_runtime, writer_lock
+from etl.agent.runtime import (
+    Runtime,
+    WriterBusyError,
+    WriterLock,
+    WriterLockLost,
+    build_runtime,
+    run_with_lock_retry,
+    writer_lock,
+)
 
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
 EXIT_BUSY = 3
 EXIT_ABORTED = 4
+
+# Agreements per transaction when `refresh` rebuilds search rows (about 100 rows each).
+SEARCH_REFRESH_BATCH = 50
 
 Printer = Callable[[str], None]
 
@@ -162,25 +174,49 @@ def _cmd_status(args: argparse.Namespace) -> int:
 
 
 def _cmd_refresh(args: argparse.Namespace) -> int:
-    """Table-wide gating flags and summary data. The one command with no uuid scope."""
+    """Table-wide gating flags, out-of-date search rows and summary data. The one command with no uuid scope."""
     from etl.domain.gating import apply_gating
+    from etl.utils.latest_sections_search import find_search_row_drift
     from etl.utils.summary_data import refresh_summary_data
 
     runtime = build_runtime("refresh", env_file=args.env_file, quiet=args.quiet)
     if not args.apply:
-        _emit("PROGRESS refresh 0/2 dry_run=1")
+        _emit("PROGRESS refresh 0/3 dry_run=1")
+        with runtime.db.get_engine().connect() as conn:
+            drift = find_search_row_drift(conn, runtime.db.database)
         return finish(
-            {"command": "refresh", "dry_run": True, "would_run": ["gating", "summary_data"]},
+            {
+                "command": "refresh",
+                "dry_run": True,
+                "would_run": ["gating", "search_rows", "summary_data"],
+                "search_agreements_differ": len(drift),
+                "search_columns_differ": _count_columns(drift),
+            },
             result_path=args.result,
             ok=True,
         )
-    with writer_lock(runtime.db, holder="refresh", wait_seconds=args.wait_lock):
-        _emit("PROGRESS refresh 0/2")
+    with writer_lock(runtime.db, holder="refresh", wait_seconds=args.wait_lock) as lock:
+        _emit("PROGRESS refresh 0/3")
         with runtime.db.get_engine().begin() as conn:
             counts = apply_gating(conn, runtime.db.database)
-        _emit("PROGRESS refresh 1/2 gating")
+        _emit("PROGRESS refresh 1/3 gating")
+        try:
+            drift, left = _refresh_search_rows(runtime, lock)
+        except WriterLockLost as exc:
+            _ = finish(
+                {
+                    "command": "refresh",
+                    "dry_run": False,
+                    "aborted": str(exc),
+                    "not_finished": ["search_rows", "summary_data"],
+                },
+                result_path=args.result,
+                ok=False,
+            )
+            return EXIT_ABORTED
+        _emit("PROGRESS refresh 2/3 search_rows")
         refresh_summary_data(None, runtime.db)
-        _emit("PROGRESS refresh 2/2 summary_data")
+        _emit("PROGRESS refresh 3/3 summary_data")
     return finish(
         {
             "command": "refresh",
@@ -191,10 +227,63 @@ def _cmd_refresh(args: argparse.Namespace) -> int:
                 "tagged_outputs": counts.tagged_outputs_gated,
                 "xml": counts.xml_gated,
             },
+            "search_agreements_differ": len(drift),
+            "search_columns_differ": _count_columns(drift),
+            "search_agreements_left": len(left),
+            "search_rows_left": left,
         },
         result_path=args.result,
-        ok=True,
+        ok=not left,
     )
+
+
+def _refresh_search_rows(
+    runtime: Runtime, lock: WriterLock
+) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Rebuild the search rows that differ. Returns what differed before and after."""
+    from etl.utils.latest_sections_search import (
+        MISSING_ROWS,
+        WRONG_AGREEMENT,
+        delete_wrong_agreement_rows,
+        find_search_row_drift,
+        refresh_latest_sections_search,
+    )
+    from etl.utils.section_text_search import refresh_section_text_search
+
+    engine, schema = runtime.db.get_engine(), runtime.db.database
+    with engine.connect() as conn:
+        drift = find_search_row_drift(conn, schema)
+    if not drift:
+        return {}, {}
+    uuids = list(drift)
+    # A section that had no search row can have no text row either.
+    need_text = {uuid for uuid, reasons in drift.items() if {MISSING_ROWS, WRONG_AGREEMENT} & set(reasons)}
+
+    def refresh(batch: list[str]) -> None:
+        with engine.begin() as conn:
+            _ = refresh_latest_sections_search(conn, schema, batch)
+            _ = refresh_section_text_search(conn, schema, [uuid for uuid in batch if uuid in need_text])
+
+    def delete_wrong_rows() -> int:
+        with engine.begin() as conn:
+            return delete_wrong_agreement_rows(conn, schema)
+
+    if drift:  # A misfiled label row alone is not in the drift, but it would fail the insert.
+        lock.ensure_held()
+        _ = run_with_lock_retry(delete_wrong_rows, log=runtime.context.log, what="delete misfiled search rows")
+
+    for start in range(0, len(uuids), SEARCH_REFRESH_BATCH):
+        batch = uuids[start : start + SEARCH_REFRESH_BATCH]
+        lock.ensure_held()
+        run_with_lock_retry(lambda: refresh(batch), log=runtime.context.log, what="refresh search rows")
+        _emit(f"PROGRESS search_rows {start + len(batch)}/{len(uuids)}")
+    with engine.connect() as conn:
+        return drift, find_search_row_drift(conn, schema)
+
+
+def _count_columns(drift: dict[str, list[str]]) -> dict[str, int]:
+    """How many agreements differ in each column, most first."""
+    return dict(Counter(column for differing in drift.values() for column in differing).most_common())
 
 
 def _cmd_review(args: argparse.Namespace) -> int:
@@ -456,7 +545,7 @@ def build_parser() -> argparse.ArgumentParser:
     companies.set_defaults(handler=_cmd_companies)
 
     refresh = commands.add_parser(
-        "refresh", help="recompute the gating flags and summary data (table-wide)"
+        "refresh", help="recompute the gating flags, out-of-date search rows and summary data (table-wide)"
     )
     _ = refresh.add_argument("--apply", action="store_true", help="write; the default is a dry run")
     _ = refresh.add_argument("--wait-lock", type=int, default=0, help="seconds to wait for the writer lock")

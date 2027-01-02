@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { PageShell } from "@/components/PageShell";
 import { Button } from "@/components/ui/button";
 import { LegalAcceptancePrompt } from "@/components/auth/LegalAcceptancePrompt";
+import { StepTitle } from "@/components/auth/StepTitle";
+import { legalUpdateTitle, type PendingLegalDocument } from "@/lib/legal-history";
 import { LoadingSpinner } from "@/components/ui/loading-spinner";
 import {
   completeZitadelWebsiteAuth,
   finalizeZitadelWebsiteAuth,
 } from "@/lib/auth-api";
 import { useFinishSession } from "@/components/auth/SessionRecovery";
-import { safeNextPath } from "@/lib/auth-next";
+import { buildLoginPathWithNext, PROVIDER_NEXT_KEY, safeNextPath } from "@/lib/auth-next";
 import {
   AUTH_WAKEUP_MESSAGE,
   isAuthWakeupError,
@@ -17,12 +19,15 @@ import {
   shouldHandleAuthWakeupMessage,
   withAuthWakeRetry,
 } from "@/lib/auth-wake";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
+import { readSessionStorage } from "@/lib/storage";
+
+const NOT_FINISHED = "Sign-in did not finish. Please try again.";
 
 type CallbackState =
   | { kind: "working" }
   | { kind: "error"; message: string }
-  | { kind: "legal"; email: string; nextPath: string };
+  | { kind: "legal"; email: string; documentsChanged?: boolean; pendingDocuments?: PendingLegalDocument[]; nextPath: string };
 
 export default function AuthZitadelCallback() {
   const navigate = useNavigate();
@@ -31,6 +36,7 @@ export default function AuthZitadelCallback() {
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalCheckedAtMs, setLegalCheckedAtMs] = useState<number | null>(null);
   const [submittingLegal, setSubmittingLegal] = useState(false);
+  const [legalError, setLegalError] = useState<string | null>(null);
   const [wakePending, setWakePending] = useState(false);
   const exchangeStartedRef = useRef(false);
 
@@ -46,9 +52,9 @@ export default function AuthZitadelCallback() {
         // After the first await, this history entry could belong to another page.
         window.history.replaceState(window.history.state, document.title, window.location.pathname);
         const oauthError = params.get("error");
-        const oauthDescription = params.get("error_description");
         if (oauthError) {
-          throw new Error(oauthDescription ?? oauthError);
+          // Anyone can write a link to this page, so its error_description is not shown.
+          throw new Error(oauthError === "access_denied" ? "You canceled the sign-in." : NOT_FINISHED);
         }
         const code = params.get("code");
         const callbackState = params.get("state");
@@ -63,7 +69,7 @@ export default function AuthZitadelCallback() {
         const hasOAuthCode = Boolean(code && callbackState);
         const hasIntent = Boolean(intentId && intentToken);
         if (!hasOAuthCode && !hasIntent) {
-          throw new Error("Missing auth provider authorization response.");
+          throw new Error(NOT_FINISHED);
         }
 
         await prewarmAuthBackend();
@@ -73,6 +79,8 @@ export default function AuthZitadelCallback() {
               ? await completeZitadelWebsiteAuth({
                   intent_id: intentId!,
                   intent_token: intentToken!,
+                  // The API refuses an intent without the state from the start of this sign-in.
+                  ...(callbackState ? { state: callbackState } : {}),
                   ...(userId ? { user_id: userId } : {}),
                 })
               : await completeZitadelWebsiteAuth({
@@ -95,13 +103,17 @@ export default function AuthZitadelCallback() {
           setState({
             kind: "legal",
             email: result.user.email,
+            documentsChanged: result.legal_documents_changed,
+            pendingDocuments: result.legal_pending_documents,
             nextPath: safeNextPath(result.next_path),
           });
           return;
         }
         await finishSession(result);
       } catch (err) {
-        const message = errorMessage(err, String(err));
+        // The sign-in is too old, or it started in another browser.
+        const stale = isApiError(err) && err.code === "auth_failed";
+        const message = stale ? NOT_FINISHED : errorMessage(err, String(err));
         setWakePending(false);
         setState({ kind: "error", message });
       }
@@ -113,6 +125,7 @@ export default function AuthZitadelCallback() {
   const submitLegal = async () => {
     if (state.kind !== "legal" || !legalCheckedAtMs) return;
     setSubmittingLegal(true);
+    setLegalError(null);
     try {
       const result = await withAuthWakeRetry(async () => {
         try {
@@ -133,14 +146,16 @@ export default function AuthZitadelCallback() {
       setWakePending(false);
       await finishSession(result);
     } catch (err) {
-      const message = errorMessage(err, String(err));
+      // The person can press Continue again without a new sign-in.
       setWakePending(false);
-      setState({ kind: "error", message });
+      setLegalError(errorMessage(err, String(err)));
     } finally {
       setSubmittingLegal(false);
     }
   };
 
+  const updateTitle =
+    state.kind === "legal" ? legalUpdateTitle(state.documentsChanged, state.pendingDocuments) : null;
   if (recovery) return recovery;
   return (
     <PageShell
@@ -150,7 +165,7 @@ export default function AuthZitadelCallback() {
           ? "Could not sign in"
           : state.kind === "working"
             ? "Signing in…"
-            : "Sign in"
+            : updateTitle ? <StepTitle>{updateTitle}</StepTitle> : "Sign in"
       }
       description={state.kind === "working" ? "Completing your account sign-in." : undefined}
     >
@@ -167,7 +182,11 @@ export default function AuthZitadelCallback() {
             <div className="text-sm text-muted-foreground">
               {shouldHandleAuthWakeupMessage(state.message) ? AUTH_WAKEUP_MESSAGE : state.message}
             </div>
-            <Button onClick={() => navigate("/login", { replace: true })}>
+            <Button
+              onClick={() =>
+                navigate(buildLoginPathWithNext(readSessionStorage(PROVIDER_NEXT_KEY)), { replace: true })
+              }
+            >
               Back to sign in
             </Button>
           </div>
@@ -175,14 +194,25 @@ export default function AuthZitadelCallback() {
       ) : (
         <LegalAcceptancePrompt
           email={state.email}
+          documentsChanged={state.documentsChanged}
+          pendingDocuments={state.pendingDocuments}
           checked={legalAccepted}
-          disabled={submittingLegal}
+          submitting={submittingLegal}
+          error={legalError && shouldHandleAuthWakeupMessage(legalError) ? AUTH_WAKEUP_MESSAGE : legalError}
+          errorAction={
+            <Link
+              to={buildLoginPathWithNext(state.nextPath)}
+              replace
+              className="text-primary underline underline-offset-4"
+            >
+              Back to sign in
+            </Link>
+          }
           onCheckedChange={(checked) => {
             setLegalAccepted(checked);
             setLegalCheckedAtMs(checked ? Date.now() : null);
           }}
           onSubmit={() => void submitLegal()}
-          submitLabel={submittingLegal ? "Finishing sign-in…" : "Continue"}
         />
       )}
     </PageShell>

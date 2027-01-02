@@ -50,7 +50,7 @@ export function OverviewSection() {
         to distinguish <code>dma</code> from <code>edgar</code>.
       </p>
       <p className="prose-copy">
-        The <Link to="/agreement-index" className="text-primary underline underline-offset-2">Agreement Index</Link>{" "}
+        The <Link to="/agreement-index" className="text-primary underline underline-offset-2">Agreement index</Link>{" "}
         shows coverage by filing year and processing status. Record the
         release version you use. Later releases can add older filings,
         correct metadata, or change labels. See the{" "}

@@ -13,7 +13,7 @@ import { ColorPicker } from "@/components/favorites/ColorPicker";
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { isNameSubmitKey } from "./helpers";
+import { isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { type TagColor } from "@/lib/favorites-api";
@@ -28,7 +28,9 @@ export function BulkTagActions({
   const { toast } = useToast();
   const { tags, ensureTagsLoaded, createTag } = useFavorites();
   const [open, setOpen] = useState(false);
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [chosenTagIds, setSelectedTagIds] = useState<string[]>([]);
+  // Another device can remove a chosen tag.
+  const selectedTagIds = chosenTagIds.filter((id) => tags.some((tag) => tag.id === id));
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<TagColor>("blue");
   const [busy, setBusy] = useState(false);
@@ -129,6 +131,7 @@ export function BulkTagActions({
             aria-label="New bulk tag name"
             placeholder="Tag name"
             value={newName}
+            maxLength={MAX_TAG_NAME_LENGTH}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => {
               if (isNameSubmitKey(e)) {
@@ -136,7 +139,7 @@ export function BulkTagActions({
                 if (!creating) void handleCreate();
               }
             }}
-            className="h-11 text-sm sm:h-8"
+            className="h-11 sm:h-8"
           />
           <div className="flex flex-wrap items-center gap-1.5">
             <ColorPicker

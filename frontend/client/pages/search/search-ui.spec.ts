@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { SearchResult } from "@shared/sections";
 import { buildTaxClauseParams, createEmptySearchFilters, parseSearchFilters } from "@/lib/url-params";
 import { buildStarterQueries } from "./SearchEmptyState";
-import { keywordHighlightPattern, literalTermsPattern } from "./Highlight";
+import { keywordHighlightPattern } from "./Highlight";
+import { sourceMatches } from "@/lib/normalized-matches";
 import { validateKeywordQuery } from "./keyword-query";
 import { savedSpans } from "./saved-passages";
 import { previewStart } from "./ResultBits";
@@ -219,6 +220,16 @@ describe("keyword helpers", () => {
     expect(validateKeywordQuery("it's", "phrase")).toMatch(/longer word/);
   });
 
+  it("reads every kind of apostrophe the same way", () => {
+    for (const mark of "'‘’‛′ʼ") {
+      expect(validateKeywordQuery(`it${mark}s`, "all_terms")).toMatch(/Exact phrase/);
+      const pattern = keywordHighlightPattern(`arm${mark}s length`)!;
+      for (const printed of ["arm’s-length", "arm's length"]) {
+        expect([...sourceMatches(`at ${printed} terms`, pattern)].map((match) => match[0])).toEqual([printed]);
+      }
+    }
+  });
+
   it("mirrors the API's keyword rules", () => {
     expect(validateKeywordQuery("reverse termination fee", "phrase")).toBeNull();
     expect(validateKeywordQuery("the", "phrase")).toMatch(/short, common words/);
@@ -227,6 +238,18 @@ describe("keyword helpers", () => {
     expect(validateKeywordQuery("a*b", "phrase")).toMatch(/end of a word/);
     expect(validateKeywordQuery("indemnif*", "any_terms")).toBeNull();
     expect(validateKeywordQuery("one two three four five six seven eight nine", "any_terms")).toMatch(/at most 8/);
+    // The API drops accents first: "thé" is the common word "the", and "œu" has three letters.
+    expect(validateKeywordQuery("thé vert", "all_terms")).toMatch(/Exact phrase/);
+    expect(validateKeywordQuery("œu*", "phrase")).toBeNull();
+  });
+
+  it("rejects a prefix that covers a common word when no other word carries the search", () => {
+    expect(validateKeywordQuery("wit* prejudice", "phrase")).toBeNull();
+    expect(validateKeywordQuery("wit* prejudice", "all_terms")).toBeNull();
+    expect(validateKeywordQuery("without*", "phrase")).toBeNull();
+    expect(validateKeywordQuery("wit* prejudice", "any_terms")).toMatch(/common word “with”/);
+    expect(validateKeywordQuery("wit*", "phrase")).toMatch(/common word “with”/);
+    expect(validateKeywordQuery("the wit* prejudice", "all_terms")).toMatch(/Exact phrase/);
   });
 
   it("highlights a phrase across punctuation and word prefixes", () => {
@@ -234,7 +257,6 @@ describe("keyword helpers", () => {
     expect("a Material Adverse-Effect clause".match(phrase!)?.[0]).toBe("Material Adverse-Effect");
     const prefix = keywordHighlightPattern("indemnif*", "any_terms");
     expect("the Indemnification provisions".match(prefix!)?.[0]).toBe("Indemnification");
-    expect(literalTermsPattern([])).toBeNull();
   });
 
   it("starts a collapsed preview at the first match when it sits deep in the text", () => {

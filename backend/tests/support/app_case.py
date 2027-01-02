@@ -52,7 +52,7 @@ def stop_background_workers(app: Flask) -> None:
     class ends, they write to scratch files that the class cleanup deletes,
     and the failed write rolls back the shared db.session from that thread.
     """
-    for name in ("usage_buffer", "async_task_runner"):
+    for name in ("usage_buffer", "async_task_runner", "page_view_runner"):
         worker = app.extensions.pop(name, None)
         if worker is None:
             continue

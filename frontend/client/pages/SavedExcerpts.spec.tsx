@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fetchAgreementMetadataBatch, fetchSectionDetailsBatch } from "@/components/favorites/api";
 import { FavoritesProvider } from "@/contexts/FavoritesContext";
+import { Toaster } from "@/components/ui/toaster";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { sanitizeAnalyticsPath } from "@/lib/analytics";
 import { useSavedExcerpts } from "@/hooks/use-saved-excerpts";
+import { toast } from "@/hooks/use-toast";
 import { ApiError } from "@/lib/api/client";
 import * as api from "@/lib/favorites-api";
 import { keys } from "@/lib/query-keys";
@@ -17,7 +19,8 @@ import SavedExcerpts from "./SavedExcerpts";
 
 const auth = vi.hoisted(() => ({ id: "reader" as string | null }));
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: () => false }));
-vi.mock("@/components/favorites/api", () => ({
+vi.mock("@/components/favorites/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/favorites/api")>()),
   fetchAgreementMetadataBatch: vi.fn(async () => ({})),
   fetchSectionDetailsBatch: vi.fn(async () => ({})),
 }));
@@ -233,6 +236,17 @@ describe("Saved excerpts", () => {
     expect(screen.getByRole("link", { name: "Open passage" }).getAttribute("href")).toContain("focusSectionUuid=s1");
   });
 
+  it("keeps an excerpt of an agreement that is no longer available, without links to it", async () => {
+    vi.mocked(fetchAgreementMetadataBatch).mockResolvedValueOnce({ a1: null });
+    renderPage();
+    expect(await screen.findByText("This agreement is no longer available.")).toBeTruthy();
+    expect(screen.getByRole("blockquote").textContent).toBe(quote);
+    expect(screen.queryByRole("link", { name: "Open passage" })).toBeNull();
+    expect(screen.queryByTitle("Go to saved passage")).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit note" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Remove" })).toBeTruthy();
+  });
+
   it("keeps the full text out of the source URL, copies only the quote and searches locally", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
@@ -345,6 +359,125 @@ describe("Saved excerpts", () => {
     expect(vi.mocked(api.patchFavorite).mock.calls.slice(1)).toEqual(choice === "Cancel" ? [] : [
       ["f1", { note: "Mine, edited", base_note: "From the other tab" }],
     ]);
+  });
+
+  it.each(["another account", "another page"])("reports a note that fails after a move to %s once, to its owner only", async (move) => {
+    let fail!: () => void;
+    vi.mocked(api.patchFavorite).mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(new Error("offline")); }));
+    const client = new QueryClient();
+    const page = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <FavoritesProvider>{open && <SavedExcerpts />}</FavoritesProvider>
+          <Toaster />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(true));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Private text" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledOnce());
+    if (move === "another account") auth.id = "another-reader";
+    rerender(page(move === "another account"));
+    await act(async () => fail());
+    if (move === "another account") {
+      expect(screen.queryByText("Couldn’t save your note")).toBeNull();
+      expect(await screen.findByText("Compare dates")).toBeTruthy();
+      expect(screen.queryByRole("textbox")).toBeNull();
+      return;
+    }
+    expect(await screen.findByText("Couldn’t save your note")).toBeTruthy();
+    rerender(page(true));
+    expect(await screen.findByRole("textbox")).toHaveProperty("value", "Private text");
+    expect(screen.getByRole("alert").textContent).toContain("Couldn’t save the note");
+  });
+
+  it("does not repeat in a message what the open editor already says", async () => {
+    vi.mocked(api.patchFavorite).mockRejectedValueOnce(new Error("offline"));
+    render(<Toaster />);
+    // Replaces a message of an earlier test.
+    act(() => { toast({ title: "Earlier message" }); });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Couldn’t save the note");
+    expect(screen.queryByText("Couldn’t save your note")).toBeNull();
+    expect(screen.getByText("Earlier message")).toBeTruthy();
+  });
+
+  it.each(["closes it", "signs out"])("keeps the note of a removed excerpt in a message until the person %s", async (how) => {
+    const text = "Long note ".repeat(40).trim();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    let fail!: () => void;
+    vi.mocked(api.patchFavorite).mockImplementationOnce(() => new Promise((_, reject) => {
+      fail = () => reject(new ApiError({ message: "Favorite not found.", status: 404 }));
+    }));
+    const client = new QueryClient();
+    const page = (open: boolean) => (
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <FavoritesProvider>{open && <SavedExcerpts />}</FavoritesProvider>
+          <Toaster />
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(page(true));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: text } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    await waitFor(() => expect(api.patchFavorite).toHaveBeenCalledOnce());
+    rerender(page(false));
+    vi.useFakeTimers();
+    try {
+      await act(async () => fail());
+      act(() => { toast({ title: "Another message" }); });
+      act(() => { vi.advanceTimersByTime(60_000); });
+      const message = screen.getByText(/Your note was/).textContent!;
+      expect(message.length).toBeLessThan(200);
+      expect(message.endsWith("…")).toBe(true);
+      await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Copy note" })); });
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(text);
+      expect(screen.getByText(/Your note was/)).toBeTruthy();
+      if (how === "signs out") {
+        auth.id = null;
+        rerender(page(false));
+      } else fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(screen.queryByText(/Your note was/)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives an unsaved note back when a refresh finds that the excerpt was removed", async () => {
+    const { client } = renderPage();
+    render(<Toaster />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Ask about the escrow" } });
+    vi.mocked(api.listFavorites).mockResolvedValue([]);
+    await act(() => client.invalidateQueries({ queryKey: keys.favorites.excerpts("reader") }));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText(/The item was removed from Favorites\. Your note was:/).textContent).toContain("Ask about the escrow");
+    expect(screen.getByRole("button", { name: "Copy note" })).toBeTruthy();
+  });
+
+  it("keeps the text for copying when another tab removed the excerpt", async () => {
+    vi.mocked(api.patchFavorite).mockRejectedValue(new ApiError({ message: "Favorite not found.", status: 404 }));
+    const { client } = renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Edit note" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Copy me" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save note" }));
+    expect((await screen.findByRole("alert")).textContent)
+      .toBe("This item was removed from Favorites, so the note can’t be saved. Copy your text to keep it.");
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Copy me too" } });
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("textbox")).toHaveProperty("readOnly", false);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("link", { name: "find an agreement" })).toBeTruthy();
+    expect(client.getQueryData(keys.favorites.list("reader"))).toEqual([]);
   });
 
   it("saves again without a warning when the newer note is this tab's own, whose answer was lost", async () => {

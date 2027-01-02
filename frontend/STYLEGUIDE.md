@@ -10,13 +10,13 @@ Pandects leads with its dataset. The home page pairs the processed agreement
 count with three ways to get the data. Keep MCP first, REST API second and
 the database download third. Browse deals and the example agreement follow.
 Search stays in the navigation. The deep blue band belongs to the yearly chart
-and release history. The example agreement sits below it on a full-width
-blue-gray ground, which sets it apart from the overview.
+and release history. The example agreement sits below it on one more
+rounded blue-gray panel, with the same outer edges and the same gap.
 Other pages use quiet dividers, navy links and occasional vermilion figures on
 warm white.
 
 Use `SplitIntro` when the page pairs a short introduction with actions or
-figures. Home, About, Bulk Data, Feedback and Support share the same frame.
+figures. Home, About, Bulk data, Feedback and Support share the same frame.
 The right column sits on one rounded blue-gray panel. Keep its rows
 together and raise only the hovered or focused action. The lines beside a raised
 action disappear at once and fade back with its card. On Home, the example row
@@ -69,7 +69,7 @@ do not invent new arbitrary values.
 |-------|------|-------------|
 | `text-[11px]` | Field labels ("Target", "Acquirer"), eval-table headers, micro chips (`Badge` `chip` variant) | Usually `font-semibold uppercase tracking-wide text-muted-foreground` |
 | `text-[10px]` | Smallest tier: BETA pill, reader-toolbar labels, mono file-format chips, tiny count pills | Same uppercase treatment, or `font-mono font-normal` for format chips |
-| `text-[13px]` | Taxonomy L1 mono IDs — a deliberate per-level step (L1 `13px` → L2/L3 `11px`) — and code: `CodeBlock` and the Bulk Data command rows | `font-mono text-foreground/80` for IDs; `font-mono text-foreground` for code |
+| `text-[13px]` | Taxonomy L1 mono IDs — a deliberate per-level step (L1 `13px` → L2/L3 `11px`) — and code: `CodeBlock` and the Bulk data command rows | `font-mono text-foreground/80` for IDs; `font-mono text-foreground` for code |
 | `text-[9px]` | `.tooltip-help-trigger-compact` glyph only | Defined in `global.css`, not used inline |
 
 Rule of thumb: `text-xs` is the floor for readable sentences; the px tiers are
@@ -83,6 +83,12 @@ text-muted-foreground`. One size, one tracking. Don't hand-roll
 
 Page titles come from `PageHeader` (through `PageShell`): the h1 uses
 `clamp(1.75rem, 1.25rem + 1.6vw, 2.5rem)` so it never wraps at desktop width.
+
+Write page names, menu links, headings and labels in sentence case, for
+example "Bulk data" and "Sources & methods". Proper names and the titles of
+legal documents ("Privacy Policy") keep their capitals. In menus the legal
+links use sentence case too. When you relabel an internal menu link, keep its old name in
+`trackedName`, so analytics records one name for it.
 
 ## Color
 
@@ -205,7 +211,7 @@ the same frame across routes. Keep each layout on a single reading measure.
 
 | `layout` | Content width | Use for |
 |----------|---------------|---------|
-| `docs` | 720px with an optional sticky 240px contents column on the left (lg+) | About, Sources & Methods and XML Schema use contents. Legal pages keep a single column. |
+| `docs` | 720px with an optional sticky 240px contents column on the left (lg+) | About, Sources & methods and XML schema use contents. Legal pages keep a single column. |
 | `data` | The full frame | Tables, charts, dashboards and operating costs |
 | `settings` | `max-w-4xl` | Account |
 | `form` | `max-w-md`, left-aligned under the h1 | Sign in, sign up, password reset, consent |
@@ -277,7 +283,7 @@ on them, and on any bordered, rounded `bg-card` surface with no shadow.
 ## Links, overlays and copy
 
 - **Reference links.** From a working surface (search, the reader, a terms
-  prompt) a link to an in-app reference page (Taxonomy, Sources & Methods,
+  prompt) a link to an in-app reference page (Taxonomy, Sources & methods,
   XML schema, legal pages) uses `ReferenceLink`, which opens a new tab so the
   user keeps their results. `lib/reference-links.spec.ts` enforces this.
   Other sites use `ExternalLink`.

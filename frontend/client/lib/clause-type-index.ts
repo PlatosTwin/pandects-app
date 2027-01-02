@@ -64,7 +64,8 @@ export function indexClauseTypeLabels(
 
 /**
  * Groups with no types below them. No section carries their id, so a filter on one
- * finds nothing. The Taxonomy page still shows them; the clause-type picker does not.
+ * finds nothing. The Taxonomy page still shows them as groups, without a search link.
+ * The clause-type picker leaves them out.
  */
 export const UNLABELED_GROUP_IDS: ReadonlySet<string> = new Set(["ma.nav.covenants.tax"]);
 

@@ -52,9 +52,9 @@ describe("truncateText", () => {
 
 describe("pluralizeLabel", () => {
   it("uses the mapped label for known filters", () => {
-    expect(pluralizeLabel("Year")).toBe("years");
-    expect(pluralizeLabel("Target Counsel")).toBe("firms");
-    expect(pluralizeLabel("Deal Status")).toBe("statuses");
+    expect(pluralizeLabel("Target")).toBe("targets");
+    expect(pluralizeLabel("Target counsel")).toBe("firms");
+    expect(pluralizeLabel("Acquirer industry")).toBe("industries");
   });
 
   it("adds an s to other labels", () => {

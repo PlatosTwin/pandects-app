@@ -21,12 +21,18 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import BadRequest, HTTPException
 from werkzeug.http import parse_list_header
 
-from backend.auth.mcp_runtime import McpAuthError, McpPrincipal, mcp_protocol_version
+from backend.auth.mcp_runtime import (
+    McpAuthError,
+    McpPrincipal,
+    insufficient_scope_challenge,
+    mcp_protocol_version,
+)
 from backend.core.errors import MCP_DATABASE_ERROR
 from backend.extensions import db
 from backend.mcp.metrics import get_mcp_metrics_registry
 from backend.mcp.routes.deps import McpDeps
-from backend.mcp.tools import McpOutputValidationError, McpToolResult, call_tool
+from backend.mcp.tools import McpOutputValidationError, McpToolResult, call_tool, tool_definitions
+from backend.mcp.tools.dispatch import McpMissingScopeError
 from backend.mcp.tools.shared import AgentVisibleBadRequest, _json_compatible_structure
 from backend.schemas.sections import MAX_TEXT_SEARCH_PAGE
 from backend.services.usage import record_mcp_tool_usage
@@ -168,13 +174,42 @@ def _apply_protocol_headers(response: Response) -> Response:
 
 
 # Above this many characters the JSON mirror is dropped. Full-text XML pages
-# (list_agreements with include_xml, uncapped get_sections_batch) run to tens of MB,
-# and a second copy in content would raise peak memory on the 1 GB serving VM by a
+# (list_agreements with include_xml, uncapped get_sections_batch) run to several MB,
+# and a second copy in content would raise peak memory on the 512 MB serving VM by a
 # third or more. Results that large are unusable in a model context anyway.
 _CONTENT_MIRROR_MAX_CHARS = 250_000
 
 
-def _tool_call_result(result: McpToolResult) -> dict[str, object]:
+# Advice for a result that is too large, by the argument that makes it smaller.
+_NARROWER_ARGUMENTS = (
+    ("page_size", "a smaller page_size"),
+    ("fields", "fewer fields"),
+    ("include_xml", "no include_xml"),
+    ("agreement_uuids", "fewer agreement_uuids"),
+    ("section_uuids", "fewer section_uuids"),
+    ("max_xml_chars", "a smaller max_xml_chars"),
+    ("sections", "fewer sections"),
+)
+_NARROWER_TOOLS = {
+    "get_section": "Use get_section_snippet for an excerpt.",
+    "list_filter_options": (
+        "Request fewer fields. For one company, use search_agreements(query=...), and for a law firm, "
+        "get_counsel_catalog(query=...)."
+    ),
+    "get_counsel_catalog": "Pass query with a part of the firm name.",
+}
+
+
+def _narrower_request(tool_name: str) -> str:
+    if tool_name in _NARROWER_TOOLS:
+        return f" {_NARROWER_TOOLS[tool_name]}"
+    schema = next((tool["inputSchema"] for tool in tool_definitions() if tool["name"] == tool_name), {})
+    arguments = cast(dict[str, dict[str, object]], schema).get("properties", {})
+    advice = [text for argument, text in _NARROWER_ARGUMENTS if argument in arguments]
+    return f" Narrow the request to get it inline: {' or '.join(advice)}." if advice else ""
+
+
+def _tool_call_result(result: McpToolResult, *, tool_name: str) -> dict[str, object]:
     # Clients disagree on which half of a tool result reaches the model. Claude Code
     # and Codex send the model the serialized structuredContent in place of content,
     # while content-only clients (the Anthropic API MCP connector among them) never
@@ -187,8 +222,7 @@ def _tool_call_result(result: McpToolResult) -> dict[str, object]:
     if len(mirror) > _CONTENT_MIRROR_MAX_CHARS:
         mirror = (
             f"Result is {len(mirror):,} characters, too large to repeat here; the full data "
-            "is in structuredContent. Narrow the request (smaller page_size, fields=[...], "
-            "or no include_xml) to get it inline."
+            f"is in structuredContent.{_narrower_request(tool_name)}"
         )
     return {
         "content": [
@@ -314,6 +348,28 @@ class ToolCallError:
 
 def _auth_error_response(exc: McpAuthError, *, request_id: object) -> Response:
     metrics_registry.record_auth_failure(status_code=exc.status_code)
+    if exc.status_code in (429, 503):
+        # The token was not judged, so do not send the client to sign in again.
+        data: dict[str, object] = {
+            "category": "rate_limited" if exc.status_code == 429 else "authentication",
+            "status_code": exc.status_code,
+            "retryable": True,
+            "reason": exc.reason,
+            "action": exc.action,
+            "client_message": exc.client_message,
+        }
+        if exc.retry_after is not None:
+            data["retry_after_seconds"] = exc.retry_after
+        response = _json_rpc_error(
+            request_id=request_id,
+            code=-32004,
+            message=exc.message,
+            data=data,
+            status_code=exc.status_code,
+        )
+        if exc.retry_after is not None:
+            response.headers["Retry-After"] = str(exc.retry_after)
+        return response
     return _json_rpc_error(
         request_id=request_id,
         code=-32001 if exc.status_code == 401 else -32003,
@@ -346,9 +402,9 @@ def _dispatch_tool_call(
     started_at = time.perf_counter()
     scope_count = len(principal.scopes)
 
-    def _log(outcome: str, error_category: str | None = None) -> None:
+    def _log(outcome: str, error_category: str | None = None, *, logged_name: str = tool_name) -> None:
         _log_mcp_tool_event(
-            tool_name=tool_name,
+            tool_name=logged_name,
             outcome=outcome,
             latency_ms=max(0, int((time.perf_counter() - started_at) * 1000)),
             request_id=request_id,
@@ -365,8 +421,11 @@ def _dispatch_tool_call(
         _log("error", "database")
         return ToolCallError(**MCP_DATABASE_ERROR, status_code=503)
     except KeyError:
-        _log("error", "unknown_tool")
-        return ToolCallError(code=-32601, message=f"Unknown tool: {tool_name}")
+        # Every account can read the metrics, and they keep each name, so they must not
+        # take a name that the caller made up.
+        known = any(tool["name"] == tool_name for tool in tool_definitions())
+        _log("error", "unknown_tool", logged_name=tool_name if known else "unknown_tool")
+        return ToolCallError(code=-32601, message=f"Unknown tool: {tool_name[:128]}")
     except ValidationError as exc:
         _log("error", "validation")
         return ToolCallError(
@@ -386,12 +445,24 @@ def _dispatch_tool_call(
             exc_info=exc,
         )
         _log("error", "authorization")
+        data: dict[str, object] = {"category": "authorization", "status_code": 403}
+        if not isinstance(exc, McpMissingScopeError):
+            return ToolCallError(
+                code=-32003,
+                message=AUTHORIZATION_ERROR_MESSAGE,
+                data=data,
+                status_code=403,
+                www_authenticate='Bearer realm="pandects-mcp"',
+            )
         return ToolCallError(
             code=-32003,
-            message=AUTHORIZATION_ERROR_MESSAGE,
-            data={"category": "authorization", "status_code": 403},
+            message=(
+                f"{AUTHORIZATION_ERROR_MESSAGE} It needs the permission {exc.scope}, which your sign-in does "
+                "not include. Sign in again and allow it."
+            ),
+            data={**data, "required_scope": exc.scope},
             status_code=403,
-            www_authenticate='Bearer realm="pandects-mcp"',
+            www_authenticate=insufficient_scope_challenge(principal, missing_scope=exc.scope),
         )
     except McpOutputValidationError as exc:
         logger.exception(
@@ -479,7 +550,7 @@ def _stream_tool_call_response(
             {
                 "jsonrpc": "2.0",
                 "id": request_id,
-                "result": _tool_call_result(outcome),
+                "result": _tool_call_result(outcome, tool_name=tool_name),
             }
         )
 
@@ -509,7 +580,7 @@ _PROMPT_TEMPLATES: tuple[dict[str, object], ...] = (
             "Agreement A: {agreement_a}\n"
             "Agreement B: {agreement_b}\n"
             "Focus: {focus}\n\n"
-            "1. For a name, pass the party name prefix as `query` to `search_agreements`.\n"
+            "1. For a name, pass the party name as `query` to `search_agreements`.\n"
             "   Check the parties and filing date. If given an SEC link, verify the returned `url` against it.\n"
             "   The tools have no URL filter. Ask for a UUID or party name if needed.\n"
             "   Call `get_agreement` with the confirmed `agreement_uuid`.\n"
@@ -601,6 +672,17 @@ def _prompt_definitions() -> list[dict[str, object]]:
             }
         )
     return definitions
+
+
+def _missing_prompt_arguments(name: str, arguments: dict[str, object]) -> list[str]:
+    """The required arguments of a prompt that are absent or blank."""
+    return [
+        cast(str, argument["name"])
+        for prompt in _PROMPT_TEMPLATES
+        if prompt["name"] == name
+        for argument in cast(list[dict[str, object]], prompt["arguments"])
+        if argument["required"] and not str(arguments.get(cast(str, argument["name"])) or "").strip()
+    ]
 
 
 def _render_prompt(name: str, arguments: dict[str, object]) -> dict[str, object] | None:

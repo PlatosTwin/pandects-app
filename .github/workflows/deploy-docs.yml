@@ -10,6 +10,12 @@ on:
       - "branding/**"
       - "frontend/public/openapi.yaml"
 
+# Queue deploys instead of overlapping them; never cancel a running
+# flyctl deploy mid-flight.
+concurrency:
+  group: deploy-docs
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -18,6 +24,7 @@ env:
 
 jobs:
   deploy:
+    environment: production
     runs-on: ubuntu-latest
 
     steps:

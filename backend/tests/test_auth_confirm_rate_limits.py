@@ -12,6 +12,8 @@ from unittest.mock import patch
 
 from werkzeug.exceptions import BadGateway
 
+from backend.tests.support.linked_account import link_pending_account
+
 if TYPE_CHECKING:
     from flask import Flask
 
@@ -58,6 +60,7 @@ class ConfirmEndpointRateLimitTests(unittest.TestCase):
             )
             with cls.app.app_context():
                 db.create_all(bind_key="auth")
+                link_pending_account(_USER_ID, issuer=_ZITADEL_ISSUER)
         cls.addClassCleanup(cls._dispose_engines)
 
     @classmethod
@@ -127,7 +130,7 @@ class ConfirmEndpointRateLimitTests(unittest.TestCase):
     def test_email_verify_confirm_eleventh_call_is_limited(self) -> None:
         self._assert_eleventh_call_is_limited(
             "/v1/auth/email/verify/confirm",
-            {"user_id": _USER_ID, "code": "ABC123"},
+            {"user_id": _USER_ID, "code": "ABC123", "password": "a-long-enough-password-1"},
         )
 
     def test_endpoint_limit_table(self) -> None:
@@ -144,6 +147,7 @@ class ConfirmEndpointRateLimitTests(unittest.TestCase):
                 ("POST", "/v1/auth/password-reset/confirm"): 10,
                 ("POST", "/v1/auth/email/verify/confirm"): 10,
                 ("POST", "/v1/auth/email/verify/resend"): 5,
+                ("POST", "/v1/auth/zitadel/finalize"): 10,
                 ("POST", "/v1/auth/oauth/register"): 10,
             },
         )

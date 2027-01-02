@@ -2,6 +2,7 @@ import {
   EvalModelCard,
   EvalPanel,
   EvalSummaryTile,
+  TableScrollBox,
   formatEvalMetric,
 } from "@/components/eval-metrics/shared";
 import { Badge } from "@/components/ui/badge";
@@ -29,9 +30,9 @@ export function NerEvalMetrics({ data }: NerEvalMetricsProps) {
 
   return (
     <EvalModelCard
-      badge="Tagging Model"
+      badge="Tagging model"
       contentClassName="mt-4 space-y-6"
-      title="Model Metrics"
+      title="Model metrics"
     >
       <div className="rounded-lg bg-success/10 p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-foreground">
@@ -72,15 +73,14 @@ export function NerEvalMetrics({ data }: NerEvalMetricsProps) {
             <EvalSummaryTile
               key={metric.label}
               label={metric.label}
-              muted
               value={formatEvalMetric(summary.lenient[metric.key])}
             />
           ))}
         </div>
       </EvalPanel>
 
-      <EvalPanel title="Article, Section, Page metrics">
-        <div className="mt-3 w-full overflow-x-auto">
+      <EvalPanel title="Article, section, and page metrics">
+        <TableScrollBox label="Article, section, and page metrics" className="mt-3">
           <table className="w-full min-w-0 text-xs table-auto sm:min-w-[520px] sm:table-fixed">
             <caption className="sr-only">
               Article, Section, and Page metrics for strict and lenient
@@ -159,11 +159,11 @@ export function NerEvalMetrics({ data }: NerEvalMetricsProps) {
               })}
             </tbody>
           </table>
-        </div>
+        </TableScrollBox>
       </EvalPanel>
 
       <EvalPanel title="Boundary metrics (F1)">
-        <div className="mt-3 w-full overflow-x-auto">
+        <TableScrollBox label="Boundary metrics (F1)" className="mt-3">
           <table className="w-full min-w-0 text-xs table-auto sm:min-w-[420px] sm:table-fixed">
             <caption className="sr-only">
               Boundary F1 scores for Article, Section, and Page entities
@@ -250,7 +250,7 @@ export function NerEvalMetrics({ data }: NerEvalMetricsProps) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScrollBox>
       </EvalPanel>
     </EvalModelCard>
   );

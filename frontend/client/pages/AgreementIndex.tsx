@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { AgreementIndexOverview } from "@/components/AgreementIndexOverview";
 import { BROWSE_DEALS_HREF } from "@/components/navigation-links";
 import { PageShell } from "@/components/PageShell";
+import { PublishedFiguresNote } from "@/components/PublishedFiguresNote";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAgreementSummary } from "@/hooks/use-agreement-summary";
@@ -22,6 +23,8 @@ const initialStatus = release && {
     return { ...row, color } as const;
   }),
 };
+
+const years = [...new Set(figures.dealTypes.years.map(({ year }) => year))].sort((a, b) => b - a);
 
 // Unlike formatCount in format-utils, shows "—" (not "0") for a missing value.
 const formatCountOrDash = (value: number | null | undefined) =>
@@ -58,7 +61,7 @@ function DatasetTotal({
 
 export default function AgreementIndex() {
   const { summary: live, isLoading: pending, error } = useAgreementSummary();
-  const summary = live ?? (pending ? release?.summary : undefined);
+  const summary = live ?? release?.summary;
   const coverageChanged = live && release && (
     live.processed_agreements !== release.summary.processed_agreements ||
     live.sections !== release.summary.sections ||
@@ -66,15 +69,15 @@ export default function AgreementIndex() {
   );
   const isLoading = pending && !summary;
   // Processed agreements are the ones users can browse and search.
-  const processed = error ? null : (summary?.processed_agreements ?? null);
-  const ingested = error ? null : (summary?.agreements ?? null);
-  const sections = error ? null : (summary?.sections ?? null);
-  const latestFilingDate = error ? null : (summary?.latest_filing_date ?? null);
+  const processed = summary?.processed_agreements ?? null;
+  const ingested = summary?.agreements ?? null;
+  const sections = summary?.sections ?? null;
+  const latestFilingDate = summary?.latest_filing_date ?? null;
 
   return (
     <PageShell
       layout="data"
-      title="Agreement Index"
+      title="Agreement index"
       description={
         <span className="prose-copy">
           Coverage of merger and acquisition agreements filed with the SEC since 2000.
@@ -113,7 +116,8 @@ export default function AgreementIndex() {
             loading={isLoading}
           />
         </dl>
-        {error && (
+        {error && summary && !live && <div className="mb-8"><PublishedFiguresNote parts={["totals"]} /></div>}
+        {error && !summary && (
           <p className="mb-4 text-sm text-muted-foreground" role="status">
             Dataset totals are unavailable right now.
           </p>
@@ -121,9 +125,20 @@ export default function AgreementIndex() {
       </section>
 
       <AgreementIndexOverview
+        slowTotals={pending && !!release}
         initialStatus={coverageChanged ? undefined : initialStatus}
         initialDealTypes={coverageChanged ? undefined : release?.dealTypes}
       />
+      <nav aria-labelledby="filing-years" className="pt-6 sm:pt-8">
+        <h2 id="filing-years" className="text-lg font-semibold tracking-tight">Agreements by filing year</h2>
+        <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
+          {years.map((year) => (
+            <li key={year}>
+              <Link to={`/agreements/year/${year}`} className="text-primary underline-offset-4 hover:underline">{year}</Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
       <div className="prose-copy space-y-2 pt-6 text-sm text-muted-foreground sm:pt-8 [&_a]:underline [&_a]:underline-offset-4">
         {published && (
           <p>

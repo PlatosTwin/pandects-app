@@ -42,7 +42,7 @@ const noteText =
 
 export default function XmlSchema() {
   return (
-    <PageShell layout="docs" title="XML Schema" toc={<DocsTableOfContents items={contents} />}>
+    <PageShell layout="docs" title="XML schema" toc={<DocsTableOfContents items={contents} />}>
       <article className="min-w-0 space-y-12 leading-relaxed wrap-anywhere">
         <section
           id="overview"
@@ -58,7 +58,7 @@ export default function XmlSchema() {
           </p>
           <dl className="mt-5 divide-y divide-border border-y border-border">
             <div className={noteRow}>
-              <dt className="font-medium tracking-tight">Root Node</dt>
+              <dt className="font-medium tracking-tight">Root node</dt>
               <dd className={noteText}>
                 <code>&lt;document&gt;</code> with a required <code>uuid</code>{" "}
                 attribute. The same value is repeated in{" "}
@@ -66,7 +66,7 @@ export default function XmlSchema() {
               </dd>
             </div>
             <div className={noteRow}>
-              <dt className="font-medium tracking-tight">Page Containers</dt>
+              <dt className="font-medium tracking-tight">Page containers</dt>
               <dd className={noteText}>
                 Optional containers split by page type: <code>frontMatter</code>,{" "}
                 <code>tableOfContents</code>, <code>body</code>,{" "}
@@ -110,7 +110,7 @@ export default function XmlSchema() {
           </p>
           <dl className="mt-5 divide-y divide-border border-y border-border">
             <div className={noteRow}>
-              <dt className="font-medium tracking-tight">Metadata Nodes</dt>
+              <dt className="font-medium tracking-tight">Metadata nodes</dt>
               <dd className={noteText}>
                 <p>
                   <code>agreementUuid</code>, <code>filingDate</code>,{" "}
@@ -124,7 +124,7 @@ export default function XmlSchema() {
               </dd>
             </div>
             <div className={noteRow}>
-              <dt className="font-medium tracking-tight">Content Nodes</dt>
+              <dt className="font-medium tracking-tight">Content nodes</dt>
               <dd className={noteText}>
                 <p>
                   <code>text</code>, <code>definition</code> (optional),{" "}
@@ -140,7 +140,7 @@ export default function XmlSchema() {
               </dd>
             </div>
             <div className={noteRow}>
-              <dt className="font-medium tracking-tight">Structural Rules</dt>
+              <dt className="font-medium tracking-tight">Structural rules</dt>
               <dd className={noteText}>
                 <p>
                   <code>article</code> nodes live under <code>body</code> and

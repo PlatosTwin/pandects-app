@@ -51,7 +51,7 @@ function deferEdit() {
   return { resolve, reject };
 }
 
-function show(initial: FavoriteTag[] = []) {
+function show(initial: FavoriteTag[] = [], note: string | null = null) {
   function Row() {
     const [tags, setTags] = useState(initial);
     return (
@@ -59,7 +59,7 @@ function show(initial: FavoriteTag[] = []) {
         userId="reader"
         fav={{
           id: "f", item_type: "agreement", item_uuid: "a", project_id: "p", project_ids: ["p"],
-          agreement_uuid: null, tags, note: null, context: null, created_at: null, updated_at: null,
+          agreement_uuid: null, tags, note, context: null, created_at: null, updated_at: null,
         }}
         agreement={null} sectionDetails={null} selected={false}
         onSelectChange={vi.fn()} onTagDeleted={vi.fn()}
@@ -72,14 +72,14 @@ function show(initial: FavoriteTag[] = []) {
   return client;
 }
 
-const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const expectSaved = () => waitFor(() => {
-  expect(screen.getByRole("button", { name: "Remove favorite" })).toHaveProperty("disabled", false);
+  expect(screen.getByRole("button", { name: /^Remove favorite/ })).toHaveProperty("disabled", false);
 });
 
 it("keeps an unsaved note when filtering hides the favorite and clears it on cancel", () => {
   show();
-  click("Edit note");
+  click(/^Add a note/);
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "Review dates" } });
   cleanup();
   show();
@@ -90,12 +90,25 @@ it("keeps an unsaved note when filtering hides the favorite and clears it on can
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
+it("lets a screen reader read the note, and tells a row with a note from one without", () => {
+  show([], "Compare the escrow terms");
+  const edit = screen.getByRole("button", { name: /^Edit note/ });
+  const text = screen.getByText("Compare the escrow terms");
+  // An aria-label replaces the content of its button, so the note is outside.
+  expect(edit.contains(text)).toBe(false);
+  expect(text.textContent).toBe("Note. Compare the escrow terms");
+  cleanup();
+  show();
+  expect(screen.queryByRole("button", { name: /^Edit note/ })).toBeNull();
+  expect(screen.getByRole("button", { name: /^Add a note/ })).toBeTruthy();
+});
+
 it("queues rapid tag additions and a subsequent removal in click order", async () => {
   const first = deferEdit();
   const second = deferEdit();
   api.mockResolvedValueOnce(response([compare], "remove"));
   show();
-  click("Add tags");
+  click(/^Add tags/);
   click("Review");
   click("Compare");
   expect(screen.getByRole("button", { name: "Review", pressed: true })).toBeTruthy();
@@ -167,4 +180,14 @@ it("cancels stale tag refreshes without interrupting first loads or another acco
   expect(client.getQueryData(list)).toEqual([{ id: "f", tags: [] }]);
   expect(client.getQueryData(initial)).toEqual(rows);
   expect(screen.queryByLabelText("Remove tag Review")).toBeNull();
+});
+
+it("moves focus from a removed tag to the next tag, then to Add tags", async () => {
+  api.mockResolvedValueOnce(response([compare], "remove")).mockResolvedValueOnce(response([], "remove"));
+  show([review, compare]);
+  screen.getByLabelText("Remove tag Review").focus();
+  click("Remove tag Review");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Remove tag Compare")));
+  click("Remove tag Compare");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Add tags/ })));
 });

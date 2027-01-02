@@ -22,6 +22,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ApiKeySummary } from "@/lib/auth-types";
+import { restoreFocus } from "@/lib/restore-focus";
+import { NEW_KEY_BUTTON_ID } from "./ApiKeysCard";
+
+// The key list reloads after each change, so the button that opened the dialog can be gone.
+const toNewKeyButton = () => restoreFocus(() => document.getElementById(NEW_KEY_BUTTON_ID));
 
 type CreateApiKeyDialogProps = {
   createKeyDialogOpen: boolean;
@@ -68,6 +73,7 @@ export function CreateApiKeyDialog({
             <Input
               id="api-key-new-dialog-name"
               value={newKeyName}
+              maxLength={120}
               onChange={(e) => setNewKeyName(e.target.value)}
               placeholder="e.g. laptop, CI, research"
               autoComplete="off"
@@ -107,7 +113,7 @@ export function RevealedApiKeyDialog({ revealedKey, setRevealedKey }: RevealedAp
         if (!open) setRevealedKey(null);
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={toNewKeyButton}>
         <AlertDialogHeader>
           <AlertDialogTitle>Your new API key</AlertDialogTitle>
           <AlertDialogDescription className="prose-copy">
@@ -157,7 +163,7 @@ export function RevokeApiKeyDialog({
         if (!open) setRevokeTargetKey(null);
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={toNewKeyButton}>
         <AlertDialogHeader>
           <AlertDialogTitle>Revoke API key?</AlertDialogTitle>
           <AlertDialogDescription className="prose-copy">
@@ -216,7 +222,7 @@ export function PermanentDeleteApiKeyDialog({
         if (!open) setPermanentDeleteTargetKey(null);
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={toNewKeyButton}>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete API key permanently?</AlertDialogTitle>
           <AlertDialogDescription className="prose-copy">

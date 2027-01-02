@@ -1,10 +1,22 @@
-/** Printed Latin ligatures, and the soft hyphens that filings leave inside words. */
-const EXPANDED = /[\u00AD\uFB00-\uFB06]/;
-const expand = (char: string) => char === "\u00AD" ? "" : char.normalize("NFKC");
+/**
+ * Characters that search reads as other letters: accented Latin and Greek letters
+ * and combining accents, printed ligatures, and the soft hyphens that filings leave
+ * inside words. Keep the accent rule equal to backend/core/text_search.py.
+ */
+const FOLDED = /[\u0300-\u036F\u00AD\u00C0-\u024F\u0370-\u03FF\u1E00-\u1FFF\uFB00-\uFB06]/;
+const FOLDED_ALL = new RegExp(FOLDED, "g");
+const COMBINING = /[\u0300-\u036F]/;
 
-/** Expand printed Latin ligatures only for matching, never for display. */
-export function expandLigatures(text: string) {
-  return text.replace(/[\u00AD\uFB00-\uFB06]/g, expand);
+function fold(char: string) {
+  if (char === "\u0153") return "oe";
+  if (char === "\u0152") return "OE";
+  // ø, æ and ł have no accent to drop, so they stay apart from o, ae and l.
+  return char.normalize(char < "\uFB00" ? "NFD" : "NFKC").replace(/[\u0300-\u036F\u00AD]/g, "");
+}
+
+/** `text` without accents and ligatures, only for matching, never for display. */
+export function foldText(text: string) {
+  return text.replace(FOLDED_ALL, fold);
 }
 
 // Characters that filings print and keyboards lack, by the key that types them.
@@ -22,7 +34,12 @@ const PRINTED = [...Object.entries(QUOTES), ["-", DASHES]].map(
 
 /** `text` as a keyboard types it, to compare two queries. */
 export function typedText(text: string) {
-  return PRINTED.reduce((typed, [key, printed]) => typed.replace(printed, key), expandLigatures(text));
+  return PRINTED.reduce((typed, [key, printed]) => typed.replace(printed, key), foldText(text));
+}
+
+/** `text` to look inside, or to look for: any run of spaces or line breaks is one space. */
+export function searchText(text: string) {
+  return typedText(text).trim().replace(/\s+/g, " ").toLowerCase();
 }
 
 /** Let each hyphen in an escaped literal match any printed dash. */
@@ -48,25 +65,27 @@ function matchAnyQuote(pattern: RegExp) {
 export function sourceMatches(text: string, literal: RegExp) {
   const pattern = matchAnyQuote(literal);
   pattern.lastIndex = 0;
-  if (!EXPANDED.test(text)) return text.matchAll(pattern);
-  return expandedMatches(text, pattern);
+  if (!FOLDED.test(text)) return text.matchAll(pattern);
+  return foldedMatches(text, pattern);
 }
 
-function* expandedMatches(text: string, pattern: RegExp) {
-  const expanded = expandLigatures(text);
-  const offsets = new Uint32Array(expanded.length);
+function* foldedMatches(text: string, pattern: RegExp) {
+  const folded = foldText(text);
+  const offsets = new Uint32Array(folded.length);
   for (let i = 0, j = 0; i < text.length; i++) {
-    const length = EXPANDED.test(text[i]) ? expand(text[i]).length : 1;
+    const length = FOLDED.test(text[i]) ? fold(text[i]).length : 1;
     for (let n = 0; n < length; n++) offsets[j++] = i;
   }
 
   let cursor = 0;
-  for (const match of expanded.matchAll(pattern)) {
+  for (const match of folded.matchAll(pattern)) {
     if (!match[0]) continue;
     const index = offsets[match.index];
     // Both f's in a printed ﬀ occupy the same character.
     if (index < cursor) continue;
     cursor = offsets[match.index + match[0].length - 1] + 1;
+    // An accent after the last letter belongs to it.
+    while (cursor < text.length && COMBINING.test(text[cursor])) cursor++;
     yield { index, 0: text.slice(index, cursor) };
   }
 }

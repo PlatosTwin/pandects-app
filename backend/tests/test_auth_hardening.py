@@ -9,6 +9,8 @@ from unittest.mock import patch
 
 from backend.tests.support import env as env  # noqa: F401  (installs the env guard)
 
+from backend.tests.support.linked_account import link_pending_account, user_lookup_answer
+
 if TYPE_CHECKING:
     from flask import Flask
 
@@ -88,7 +90,8 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
     def _recording_fetch(self, calls: list[tuple[str, str | None]]):
         def _fake_oauth_fetch_json(url: str, *, method: str | None = None, **_kwargs: object) -> dict[str, object]:
             calls.append((url, method))
-            return {"details": {}}
+            found = user_lookup_answer(url) if method == "GET" else None
+            return found or {"details": {}}
 
         return _fake_oauth_fetch_json
 
@@ -130,6 +133,8 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
         client = self.app.test_client()
         for good_id in ("164849326542455555", "3f2b8c1e-6d4a-4f0e-9b7a-2c5d8e1f0a9b", "zitadel-reset-user"):
             with self.subTest(user_id=good_id):
+                with self.app.app_context():
+                    link_pending_account(good_id, issuer=_ZITADEL_ISSUER)
                 calls: list[tuple[str, str | None]] = []
                 with patch.object(backend_app, "_oauth_fetch_json", self._recording_fetch(calls)):
                     res = client.post(
@@ -137,7 +142,13 @@ class ZitadelIdValidationTests(_AuthAppTestCase):
                         json={"user_id": f" {good_id} ", "code": "reset-code-123", "password": "N3wPassw0rd!"},
                     )
                 self.assertEqual(res.status_code, 200)
-                self.assertEqual(calls, [(f"{_ZITADEL_ISSUER}/v2/users/{good_id}/password", "POST")])
+                self.assertEqual(
+                    calls,
+                    [
+                        (f"{_ZITADEL_ISSUER}/v2/users/{good_id}", "GET"),
+                        (f"{_ZITADEL_ISSUER}/v2/users/{good_id}/password", "POST"),
+                    ],
+                )
 
     def test_zitadel_complete_rejects_path_characters_in_intent_id(self) -> None:
         import backend.app as backend_app
@@ -187,8 +198,9 @@ class McpAuthUnavailableMessageTests(_AuthAppTestCase):
         self.assertEqual(exc.message, "Authentication is temporarily unavailable.")
         self.assertNotIn(detail, exc.message)
         self.assertEqual(exc.client_message, self._CLIENT_MESSAGE)
-        self.assertEqual(exc.reason, "invalid_token")
-        self.assertEqual(exc.action, "contact_support")
+        self.assertEqual(exc.reason, "auth_unavailable")
+        self.assertEqual(exc.action, "retry")
+        self.assertIsNone(exc.www_authenticate)
         self.assertIn(detail, "\n".join(logs.output))
 
     def test_missing_config_message_is_not_returned(self) -> None:
@@ -235,7 +247,7 @@ class PandectsTokenKeyLookupTests(_AuthAppTestCase):
             db.session.commit()
             self.user_id = user.id
 
-    def _token(self, *, private_pem: str, kid: str) -> str:
+    def _token(self, *, private_pem: str, kid: str, age_seconds: int = 0) -> str:
         import jwt
 
         from backend.auth.mcp_oauth_runtime import access_token_claims
@@ -247,6 +259,8 @@ class PandectsTokenKeyLookupTests(_AuthAppTestCase):
             scope="sections:search",
             token_id="token-id",
         )
+        for claim in ("iat", "nbf", "exp"):
+            claims[claim] -= age_seconds
         return jwt.encode(dict(claims), private_pem, algorithm="RS256", headers={"kid": kid, "typ": "JWT"})
 
     def _authenticate(self, token: str):
@@ -287,6 +301,46 @@ class PandectsTokenKeyLookupTests(_AuthAppTestCase):
         _other_kid, other_pem = generate_signing_keypair()
         self.assertIsNone(self._authenticate(self._token(private_pem=other_pem, kid=self.keys[0][0])))
         self.assertIsNone(self._authenticate("opaque-zitadel-access-token"))
+
+    def _post_mcp_during_provider_outage(self, token: str):
+        import backend.auth.mcp_runtime as mcp_runtime
+
+        outage = RuntimeError("identity provider is down")
+        with patch.object(
+            mcp_runtime, "authenticate_external_identity", side_effect=outage
+        ) as provider:
+            res = self.app.test_client().post(
+                "/mcp",
+                headers={"Authorization": f"Bearer {token}"},
+                json={"jsonrpc": "2.0", "id": 1, "method": "initialize"},
+            )
+        return res, provider.call_count
+
+    def test_expired_pandects_token_gets_401_without_a_provider_call(self) -> None:
+        for named_kid in (self.keys[1][0], self.keys[0][0], "unknown-kid"):
+            with self.subTest(kid=named_kid):
+                token = self._token(private_pem=self.keys[1][1], kid=named_kid, age_seconds=3600)
+
+                res, provider_calls = self._post_mcp_during_provider_outage(token)
+
+                self.assertEqual(res.status_code, 401)
+                challenge = res.headers["WWW-Authenticate"]
+                self.assertTrue(challenge.startswith("Bearer "), challenge)
+                self.assertIn('error="invalid_token"', challenge)
+                self.assertIn("/.well-known/oauth-protected-resource", challenge)
+                self.assertEqual(res.get_json()["error"]["data"]["reason"], "expired_token")
+                self.assertEqual(provider_calls, 0)
+
+    def test_expired_token_that_pandects_did_not_sign_still_goes_to_the_provider(self) -> None:
+        from backend.auth.mcp_oauth_runtime import generate_signing_keypair
+
+        _other_kid, other_pem = generate_signing_keypair()
+        token = self._token(private_pem=other_pem, kid=self.keys[0][0], age_seconds=3600)
+
+        res, provider_calls = self._post_mcp_during_provider_outage(token)
+
+        self.assertEqual(res.status_code, 503)
+        self.assertEqual(provider_calls, 1)
 
 
 class OAuthMetadataScopesTests(_AuthAppTestCase):

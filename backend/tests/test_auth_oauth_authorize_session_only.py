@@ -25,6 +25,10 @@ _AUTH_SECRET = "test-auth-secret"
 _CLIENT_ID = "session-only-client"
 _REDIRECT_URI = "https://codex.example.com/callback"
 _SCOPE = "agreements:read"
+_FINALIZE_PATH = "/v1/auth/zitadel/finalize"
+_LEGAL: dict[str, object] = {
+    "legal": {"checked_at_ms": 1700000000000, "docs": ["tos", "privacy", "license"]}
+}
 
 
 def _base_env(*, auth_db_uri: str) -> dict[str, str]:
@@ -206,6 +210,102 @@ class OAuthAuthorizeSessionOnlyTests(unittest.TestCase):
         params = parse_qs(location.query)
         self.assertEqual(params["state"], ["test-state"])
         self.assertEqual(len(params["code"]), 1)
+
+    # -- the terms prompt that the authorization page starts --------------------------------
+
+    def _browser_with_an_open_terms_prompt(self) -> tuple[FlaskClient, str]:
+        """A signed-in browser that has to accept new terms. Returns it with its prompt cookie."""
+        from backend.extensions import db
+        from backend.models.auth import LegalAcceptance
+
+        _user_id, token = self._seed_granted_user()
+        with self.app.app_context():
+            _ = LegalAcceptance.query.delete()
+            db.session.commit()
+        client = self.app.test_client()
+        client.set_cookie("pdcts_session", token, path="/")
+        self.assertIn("terms=required", self._authorize(client).headers["Location"])
+        prompt = client.get_cookie("pdcts_zitadel_pending", path=_FINALIZE_PATH)
+        assert prompt is not None
+        return client, prompt.value
+
+    def _post(self, client: FlaskClient, path: str, json: dict[str, object] | None = None):
+        _ = client.get("/v1/auth/csrf")
+        csrf = client.get_cookie("pdcts_csrf")
+        assert csrf is not None
+        return client.post(path, json=json, headers={"X-CSRF-Token": csrf.value})
+
+    def test_logout_ends_an_open_terms_prompt(self) -> None:
+        client, _prompt = self._browser_with_an_open_terms_prompt()
+
+        self.assertEqual(self._post(client, "/v1/auth/logout").status_code, 200)
+
+        self.assertIsNone(client.get_cookie("pdcts_zitadel_pending", path=_FINALIZE_PATH))
+        self.assertEqual(self._post(client, _FINALIZE_PATH, _LEGAL).status_code, 400)
+        self.assertIsNone(client.get_cookie("pdcts_session"))
+
+    def test_a_kept_terms_cookie_does_not_undo_a_logout(self) -> None:
+        client, prompt = self._browser_with_an_open_terms_prompt()
+        self.assertEqual(self._post(client, "/v1/auth/logout").status_code, 200)
+        client.set_cookie("pdcts_zitadel_pending", prompt, path=_FINALIZE_PATH)
+
+        res = self._post(client, _FINALIZE_PATH, _LEGAL)
+
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.get_json()["message"], "You are signed out. Please sign in again.")
+        self.assertIsNone(client.get_cookie("pdcts_session"))
+
+    def test_a_terms_prompt_needs_the_session_of_the_same_person(self) -> None:
+        import backend.app as backend_app
+        from backend.extensions import db
+        from backend.models.auth import AuthUser
+
+        client, _prompt = self._browser_with_an_open_terms_prompt()
+        with self.app.app_context():
+            other = AuthUser()
+            other.email = "another-person@example.com"
+            other.email_verified_at = backend_app._utc_now()
+            db.session.add(other)
+            db.session.commit()
+            with self.app.test_request_context("/v1/auth/zitadel/complete", method="POST"):
+                token = backend_app._issue_session_token(other.id)
+        client.set_cookie("pdcts_session", token, path="/")
+
+        self.assertEqual(self._post(client, _FINALIZE_PATH, _LEGAL).status_code, 400)
+
+    def test_a_terms_prompt_finishes_in_the_live_session(self) -> None:
+        client, _prompt = self._browser_with_an_open_terms_prompt()
+
+        res = self._post(client, _FINALIZE_PATH, _LEGAL)
+
+        self.assertEqual(res.status_code, 200, res.get_json())
+        self.assertEqual(res.get_json()["status"], "authenticated")
+
+    def test_an_expired_terms_prompt_starts_again_only_through_the_authorization_page(self) -> None:
+        client, _prompt = self._browser_with_an_open_terms_prompt()
+
+        with patch("backend.routes.auth.cookies._ZITADEL_PENDING_COOKIE_MAX_AGE", -1):
+            expired = self._post(client, _FINALIZE_PATH, _LEGAL)
+        self.assertEqual(expired.status_code, 400)
+        self.assertEqual(
+            expired.get_json(),
+            {
+                "error": "terms_prompt_expired",
+                "message": "This page expired. Please sign in again.",
+            },
+        )
+        # Nothing was accepted, so the page asks again. It sends no code to the app.
+        location = urlparse(self._authorize(client).headers["Location"])
+        self.assertEqual(location.path, "/login")
+        self.assertEqual(parse_qs(location.query)["terms"], ["required"])
+        self.assertEqual(self._post(client, _FINALIZE_PATH, _LEGAL).status_code, 200)
+        self.assertIn("code", parse_qs(urlparse(self._authorize(client).headers["Location"]).query))
+
+        # A signed-out browser gets no new prompt from the same address.
+        stranger = self.app.test_client()
+        location = urlparse(self._authorize(stranger).headers["Location"])
+        self.assertNotIn("terms", parse_qs(location.query))
+        self.assertIsNone(stranger.get_cookie("pdcts_zitadel_pending", path=_FINALIZE_PATH))
 
 
 if __name__ == "__main__":

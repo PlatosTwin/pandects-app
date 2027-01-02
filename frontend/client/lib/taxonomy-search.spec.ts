@@ -6,6 +6,8 @@ import {
   buildTaxonomySearchEntries,
   filterTaxonomySearchEntries,
   groupTaxonomyResults,
+  normalizeForTaxonomySearch,
+  taxonomyPattern,
 } from "@/lib/taxonomy-search";
 
 describe("taxonomy search", () => {
@@ -45,6 +47,28 @@ describe("taxonomy search", () => {
         l3: "Board Recommendation",
       }),
     ]);
+  });
+});
+
+describe("taxonomyPattern", () => {
+  it.each([
+    ["go shop", "Go-Shop", true],
+    ["goshop", "Go-Shop", true],
+    ["carve-out", "MAE Carveouts", true],
+    ["attorneys’ fees", "Attorneys' Fees", true],
+    ["(h)(10)", "Section 338(h)(10) Election", true],
+    ["solicit", "Nonsolicitation", true],
+    ["third-party cons", "Third Party Consents", true],
+    ["top up", "Stop upon Notice", false],
+    ["mae", "ma.equity.awards", false],
+    ["employees", "Employee Stock Purchase Plan", false],
+    ["employee s", "Employee Stock Purchase Plan", true],
+    ["real", "Structure Alternative", false],
+    ["d&o", "Disclosure Documents", false],
+    ["d&o", "D&O Insurance", true],
+    [" - ", "Go-Shop", false],
+  ])("%s in %s: %s", (query, text, expected) => {
+    expect(taxonomyPattern(query)?.test(normalizeForTaxonomySearch(text)) ?? false).toBe(expected);
   });
 });
 

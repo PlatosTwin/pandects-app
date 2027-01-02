@@ -56,6 +56,7 @@ let failKeys: boolean;
 let failCreate: boolean;
 let failUsage: boolean;
 let failDelete: boolean;
+let failSignOut: boolean;
 let keysBody: typeof KEYS;
 let queryClient: QueryClient;
 
@@ -82,6 +83,10 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
   if (url.endsWith("/v1/auth/account/delete") && failDelete) {
     status = 503;
     body = { error: "unavailable", message: "Account deletion is down" };
+  }
+  if (url.endsWith("/v1/auth/logout/everywhere") && failSignOut) {
+    status = 503;
+    body = { error: "unavailable", message: "Sign-out is down" };
   }
   return new Response(JSON.stringify(body), {
     status,
@@ -143,6 +148,7 @@ beforeEach(() => {
   failCreate = false;
   failUsage = false;
   failDelete = false;
+  failSignOut = false;
   keysBody = KEYS;
   queryClient = new QueryClient();
   vi.stubGlobal("fetch", fetchMock);
@@ -210,7 +216,7 @@ describe("Account page", () => {
     fireEvent.click(screen.getByRole("radio", { name: "1W" }));
     expect(await screen.findByText("Loading usage…")).toBeTruthy();
     expect(screen.queryByText(/Total in selected/)).toBeNull();
-    expect(screen.queryByRole("img", { name: /Usage chart/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: /Usage chart/ })).toBeNull();
     expect(screen.getByRole("table", { name: "Active API keys" }).textContent).toContain("laptop");
     finish(new Response(JSON.stringify({ total: 0, by_day: [] }), {
       headers: { "Content-Type": "application/json" },
@@ -228,7 +234,7 @@ describe("Account page", () => {
     expect(await screen.findByText("Usage unavailable")).toBeTruthy();
     expect(screen.getByText("Showing: laptop (pdx_aaaa)")).toBeTruthy();
     expect(screen.queryByText(/Total in selected/)).toBeNull();
-    expect(screen.queryByRole("img", { name: /Usage chart/ })).toBeNull();
+    expect(screen.queryByRole("group", { name: /Usage chart/ })).toBeNull();
     failUsage = false;
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect((await screen.findByText(/Total in selected 1 month period/)).textContent).toContain("1,234 API requests.");
@@ -240,6 +246,7 @@ describe("Account page", () => {
     const view = await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("button", { name: "New key" }));
     await flush();
+    expect(screen.getByLabelText<HTMLInputElement>("Key name").maxLength).toBe(120);
     fireEvent.change(screen.getByLabelText("Key name"), { target: { value: "  research  " } });
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
     await waitFor(() => expect(calls.slice(2)).toEqual([
@@ -262,6 +269,23 @@ describe("Account page", () => {
     expect(screen.queryByText("old CI")).toBeNull();
   });
 
+  it("lists a new key whose answer was lost", async () => {
+    keysBody = { keys: [] };
+    await renderAccount(signedIn());
+    fireEvent.click(screen.getByRole("button", { name: "New key" }));
+    await flush();
+    vi.stubGlobal("fetch", async (...request: Parameters<typeof fetchMock>) => {
+      const response = await fetchMock(...request);
+      if (request[1]?.method !== "POST") return response;
+      keysBody = KEYS;
+      throw new TypeError("Failed to fetch");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
+    expect((await screen.findAllByText("laptop")).length).toBeGreaterThan(0);
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ title: "Failed to create API key" }));
+    expect(screen.getByRole("dialog", { name: "New API key" })).toBeTruthy();
+  });
+
   it("keeps the create dialog open and shows a toast when creation fails", async () => {
     failCreate = true;
     await renderAccount(signedIn());
@@ -278,8 +302,8 @@ describe("Account page", () => {
   it.each([
     { open: "", action: "Refresh", write: "GET /v1/auth/api-keys" },
     { open: "New key", action: "Create key", write: "POST /v1/auth/api-keys" },
-    { open: "Revoke", action: "Revoke key", write: "DELETE /v1/auth/api-keys/k1" },
-    { open: "Delete API key permanently", action: "Delete key", write: "DELETE /v1/auth/api-keys/k1/permanent" },
+    { open: "Revoke laptop (pdx_aaaa)", action: "Revoke key", write: "DELETE /v1/auth/api-keys/k1" },
+    { open: "Delete API key permanently: laptop (pdx_aaaa)", action: "Delete key", write: "DELETE /v1/auth/api-keys/k1/permanent" },
   ])("keeps focus on $action while it runs and sends it once", async ({ open, action, write }) => {
     await renderAccount(signedIn());
     if (open) fireEvent.click(screen.getAllByRole("button", { name: open })[0]);
@@ -299,9 +323,38 @@ describe("Account page", () => {
     expect(calls.slice(before).filter((call) => call.startsWith(write))).toHaveLength(1);
   });
 
+  it.each([
+    ["New key", "Create key"],
+    ["Revoke laptop (pdx_aaaa)", "Revoke key"],
+    ["Delete API key permanently: old CI (pdx_cccc)", "Delete key"],
+  ])("returns focus to %s on cancel, and to New key after the change", async (name, action) => {
+    await renderAccount(signedIn());
+    const start = () => {
+      const opener = screen.getAllByRole("button", { name })[0];
+      opener.focus();
+      fireEvent.click(opener);
+      return opener;
+    };
+    const opener = start();
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+
+    start();
+    const confirm = await screen.findByRole("button", { name: action });
+    // The next read has no row for the changed key.
+    if (action !== "Create key") keysBody = { keys: [] };
+    confirm.focus();
+    fireEvent.click(confirm);
+    if (action === "Create key") {
+      await screen.findByText("pdx_new_plaintext");
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    }
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "New key" })));
+  });
+
   it("revokes the chosen key after the confirm step", async () => {
     await renderAccount(signedIn());
-    fireEvent.click(within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", { name: /^Revoke / }));
     await flush();
     const dialog = screen.getByRole("alertdialog");
     expect(dialog.textContent).toContain("This will immediately disable laptop.");
@@ -312,8 +365,8 @@ describe("Account page", () => {
   });
 
   it.each([
-    ["Active API keys", "Revoke", "Revoke key"],
-    ["Revoked API keys", "Delete API key permanently", "Delete key"],
+    ["Active API keys", /^Revoke /, "Revoke key"],
+    ["Revoked API keys", /^Delete API key permanently/, "Delete key"],
   ])("keeps a long name and the action reachable in the %s confirmation", async (table, open, action) => {
     const name = "W".repeat(120);
     keysBody = { keys: KEYS.keys.map((key) => ({ ...key, name })) };
@@ -330,7 +383,7 @@ describe("Account page", () => {
   it("deletes a revoked key permanently after the confirm step", async () => {
     await renderAccount(signedIn());
     const revoked = screen.getByRole("table", { name: "Revoked API keys" });
-    fireEvent.click(within(revoked).getByRole("button", { name: "Delete API key permanently" }));
+    fireEvent.click(within(revoked).getByRole("button", { name: "Delete API key permanently: old CI (pdx_cccc)" }));
     await flush();
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete key" }));
     await flush();
@@ -352,13 +405,35 @@ describe("Account page", () => {
     localStorage.clear();
   });
 
+  it("signs out everywhere, and keeps the session when that fails", async () => {
+    await renderAccount(signedIn());
+    fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+    expect(screen.getByText(/signs out every browser, including this one, and disconnects your MCP apps/)).toBeTruthy();
+    expect(screen.getByText(/API keys still work/)).toBeTruthy();
+    failSignOut = true;
+    fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere" }));
+    await flush();
+    expect(mocks.toast).toHaveBeenLastCalledWith({
+      title: "Could not sign out", description: "Sign-out is down.", variant: "destructive",
+    });
+    expect(mocks.logout).not.toHaveBeenCalled();
+
+    failSignOut = false;
+    fireEvent.click(screen.getByRole("button", { name: "Sign out everywhere" }));
+    await flush();
+    expect(calls.slice(-1)).toEqual(["POST /v1/auth/logout/everywhere"]);
+    expect(mocks.logout).toHaveBeenCalledExactlyOnceWith("session-ended");
+  });
+
   it("deletes the account only after the user types Delete, then signs out and goes home", async () => {
     await renderAccount(signedIn());
     fireEvent.click(screen.getByRole("link", { name: "Settings" }));
     expect(screen.getByText("person@example.com")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Profile" })).toBeTruthy();
     expect(screen.getByText(/revokes your API keys and MCP access/)).toBeTruthy();
-    expect(screen.getByText(/retains usage records, projects, favorites, and notes/)).toBeTruthy();
+    // The privacy policy lists the same kept items under "Account deletion".
+    expect(screen.getByText(/keeps your saved items, projects, tags, and notes, and your usage, page-view, session, sign-in, and legal acceptance records, including IP addresses/)).toBeTruthy();
+    expect(screen.getByText(/keeps your sign-up source, API key and connected AI app records, and AI app feedback/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Delete account" }));
     await flush();
     const dialog = screen.getByRole("alertdialog");
@@ -371,7 +446,7 @@ describe("Account page", () => {
     await flush();
     expect(calls.slice(2)).toEqual(['POST /v1/auth/account/delete {"confirm":"Delete"}']);
     expect(mocks.logout).toHaveBeenCalledTimes(1);
-    expect(mocks.logout).toHaveBeenCalledWith("account-deleted");
+    expect(mocks.logout).toHaveBeenCalledWith("session-ended");
     expect(screen.getByText("home page")).toBeTruthy();
   });
 
@@ -413,7 +488,7 @@ describe("Account page", () => {
     keysBody = { keys: [KEYS.keys[1]!] };
     fireEvent.click(
       within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", {
-        name: "Revoke",
+        name: /^Revoke /,
       }),
     );
     await flush();
@@ -452,7 +527,7 @@ describe("Account page", () => {
   it("does not show a revoked key as active if the next read fails", async () => {
     await renderAccount(signedIn());
     failKeys = true;
-    fireEvent.click(within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", { name: "Revoke" }));
+    fireEvent.click(within(screen.getByRole("table", { name: "Active API keys" })).getByRole("button", { name: /^Revoke / }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke key" }));
     await screen.findByText("Account data unavailable");

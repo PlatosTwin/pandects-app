@@ -1,12 +1,12 @@
 import {
   DndContext,
-  KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
+  type Announcements,
+  type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Star } from "lucide-react";
@@ -27,15 +27,18 @@ import {
 } from "@/components/ui/select";
 import { BulkTagActions } from "@/components/favorites/BulkTagActions";
 import { FavoriteRow } from "@/components/favorites/FavoriteRow";
+import { returnNotesOfRemoved } from "@/components/favorites/use-note-draft";
 import { useSavedReturn } from "@/components/favorites/use-saved-return";
 import { FilterBar } from "@/components/favorites/FilterBar";
 import { ProjectSidebar } from "@/components/favorites/ProjectSidebar";
 import { TagsManager } from "@/components/favorites/TagsManager";
 import {
   FAVORITES_BATCH_LIMIT,
+  batchStaleTime,
   fetchAgreementMetadataBatch,
   fetchSectionDetailsBatch,
 } from "@/components/favorites/api";
+import { refreshSavedIfGone } from "@/components/favorites/refresh-saved";
 import { belongsToProject, filterFavorites, hasActiveFilters, isFilter } from "@/components/favorites/helpers";
 import {
   EMPTY_FILTERS,
@@ -58,12 +61,36 @@ import {
   type FavoriteTag,
 } from "@/lib/favorites-api";
 import { IS_SERVER_RENDER } from "@/lib/query-client";
+import { returnFocusTo } from "@/lib/restore-focus";
 import { updateFavoriteList } from "@/lib/update-favorite-list";
 import { keys } from "@/lib/query-keys";
 
-const EMPTY_AGREEMENTS: Record<string, AgreementMetadata | null> = {};
-const EMPTY_SECTIONS: Record<string, SectionDetails | null> = {};
+/**
+ * The project that shows under the pointer, behind the dragged row. The rules of
+ * dnd-kit compare boxes: they prefer a taller project, and they also find one
+ * that is scrolled out of the list.
+ */
+const projectUnderPointer: CollisionDetection = ({ droppableContainers, pointerCoordinates }) => {
+  if (!pointerCoordinates) return [];
+  const top = document
+    .elementsFromPoint(pointerCoordinates.x, pointerCoordinates.y)
+    .find((element) => !element.closest("[data-saved-row]"));
+  return droppableContainers.filter(({ node }) => top && node.current?.contains(top)).map(({ id }) => ({ id }));
+};
+
+const EMPTY_AGREEMENTS: Partial<Record<string, AgreementMetadata | null>> = {};
+const EMPTY_SECTIONS: Partial<Record<string, SectionDetails | null>> = {};
 const EMPTY_FAVORITES: Favorite[] = [];
+// Dragging is for a pointer only, and the default messages read out internal ids.
+// "Move to project" does the same job, and a toast reports each move.
+const NO_ANNOUNCEMENTS: Announcements = {
+  onDragStart: () => undefined,
+  onDragOver: () => undefined,
+  onDragEnd: () => undefined,
+  onDragCancel: () => undefined,
+};
+// The bulk bar goes away with the selection.
+const toCurrentTab = returnFocusTo(() => document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'));
 
 export default function FavoritesPage() {
   const { user } = useAuth();
@@ -78,10 +105,17 @@ function AccountFavorites() {
     ensureProjectsLoaded,
     setFavoriteTagsCache,
     savedReturns,
+    noteDrafts,
+    tags,
+    tagCatalog,
   } = useFavorites();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [bulkProjectId, setBulkProjectId] = useState("");
-  const [bulkCopyProjectId, setBulkCopyProjectId] = useState("");
+  // A choice counts only while its project exists: another device can remove it.
+  const [moveChoice, setBulkProjectId] = useState("");
+  const [copyChoice, setBulkCopyProjectId] = useState("");
+  const existing = (id: string) => projects.some((project) => project.id === id) ? id : "";
+  const bulkProjectId = existing(moveChoice);
+  const bulkCopyProjectId = existing(copyChoice);
   const [bulkPending, setBulkPending] = useState(false);
   // Account changes remount this page. Never send the next batch as another user.
   const mounted = useRef(false);
@@ -91,9 +125,6 @@ function AccountFavorites() {
   }, []);
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    }),
   );
 
   const signedIn = status === "authenticated" && !!user;
@@ -110,6 +141,7 @@ function AccountFavorites() {
       const rows = await listFavorites();
       // A canceled refresh must not overwrite tags in the shared star cache.
       signal.throwIfAborted();
+      returnNotesOfRemoved(noteDrafts, queryClient.getQueryData(listKey), rows);
       const normalized = rows.map((row) => ({
         ...row,
         project_ids: row.project_ids.length > 0 ? row.project_ids : [row.project_id],
@@ -151,13 +183,13 @@ function AccountFavorites() {
     placeholderData: keepPreviousData,
     enabled:
       status === "authenticated" && !!user && agreementUuids.length > 0,
-    staleTime: 5 * 60 * 1000,
+    staleTime: batchStaleTime(agreementUuids),
   });
   const agreementByUuid = agreementQuery.data ?? EMPTY_AGREEMENTS;
 
   // Same batching for section details: one request per 500 section favorites.
-  // While the query is in flight, lookups are undefined (= loading); after it
-  // settles, misses are null (= "Details unavailable").
+  // While the query is in flight, lookups are undefined (= loading). After it
+  // settles, a row without details shows "Details unavailable".
   const sectionUuids = useMemo(() => {
     const unique = new Set<string>();
     for (const fav of favorites) {
@@ -165,22 +197,32 @@ function AccountFavorites() {
     }
     return Array.from(unique).sort();
   }, [favorites]);
-  const { data: sectionByUuid = EMPTY_SECTIONS, isLoading: loadingSections } = useQuery({
+  const sectionQuery = useQuery({
     queryKey: keys.favorites.sectionDetails(sectionUuids),
     queryFn: () => fetchSectionDetailsBatch(sectionUuids),
     placeholderData: keepPreviousData,
     enabled: status === "authenticated" && !!user && sectionUuids.length > 0,
-    staleTime: 5 * 60 * 1000,
+    staleTime: batchStaleTime(sectionUuids),
   });
 
+  const sectionByUuid = sectionQuery.data ?? EMPTY_SECTIONS;
+  const sectionsSettled = sectionQuery.isSuccess && !sectionQuery.isPlaceholderData;
+
   const { initial, remember, container } = useSavedReturn(
-    savedReturns.favorites, favoritesQuery.isSuccess && !agreementQuery.isLoading && !loadingSections,
+    savedReturns.favorites, favoritesQuery.isSuccess && !agreementQuery.isLoading && !sectionQuery.isLoading,
   );
   const [filter, setFilter] = useState<Filter>(initial?.filter ?? "all");
-  const [activeProjectId, setActiveProjectId] = useState<string | null>(initial?.activeProjectId ?? null);
-  const [filters, setFilters] = useState<FavoriteFilters>(initial?.filters ?? EMPTY_FILTERS);
+  const [openProjectId, setActiveProjectId] = useState<string | null>(initial?.activeProjectId ?? null);
+  const activeProjectId = openProjectId && projects.length > 0 ? existing(openProjectId) || null : openProjectId;
+  const [chosenFilters, setFilters] = useState<FavoriteFilters>(initial?.filters ?? EMPTY_FILTERS);
+  // The filter panel does not list a tag that another device removed, so nobody could clear it.
+  const filters = useMemo(() => tagCatalog.status !== "success" ? chosenFilters : {
+    ...chosenFilters,
+    tagIds: chosenFilters.tagIds.filter((id) => tags.some((tag) => tag.id === id)),
+  }, [chosenFilters, tagCatalog.status, tags]);
+  // A deal that is no longer available (null) is settled: a retry cannot find it.
   const incompleteFilter = hasActiveFilters({ ...filters, tagIds: [] })
-    && agreementUuids.some(id => agreementByUuid[id] == null);
+    && agreementUuids.some(id => agreementByUuid[id] === undefined);
 
   const counts = useMemo(() => {
     const c: Record<Filter, number> = {
@@ -317,6 +359,7 @@ function AccountFavorites() {
       }
       return true;
     } catch (error) {
+      refreshSavedIfGone(queryClient, error);
       if (mounted.current) {
         const reason = errorMessage(error, "Please try again.");
         toast({
@@ -441,7 +484,7 @@ function AccountFavorites() {
   };
 
   return (
-    <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={projectUnderPointer} onDragEnd={handleDragEnd} accessibility={{ announcements: NO_ANNOUNCEMENTS }}>
       <AccountShell
         title="Favorites"
         actions={
@@ -560,7 +603,7 @@ function AccountFavorites() {
               </div>
 
               {selectedIds.size > 0 ? (
-                <div className="sticky top-16 z-20 flex flex-col gap-2 border-y border-border bg-background py-3 sm:flex-row sm:items-center">
+                <div ref={toCurrentTab} className="sticky top-16 z-20 [@media(height<32rem)]:static flex flex-col gap-2 border-y border-border bg-background py-3 sm:flex-row sm:items-center">
                   <span className="shrink-0 text-sm font-medium tabular-nums text-vermilion">
                     {selectedIds.size} selected
                   </span>
@@ -702,12 +745,12 @@ function AccountFavorites() {
                       fav={fav}
                       agreement={
                         fav.agreement_uuid
-                          ? (agreementByUuid[fav.agreement_uuid] ?? null)
-                          : null
+                          ? agreementByUuid[fav.agreement_uuid]
+                          : undefined
                       }
                       sectionDetails={
                         fav.item_type === "section"
-                          ? sectionByUuid[fav.item_uuid]
+                          ? sectionByUuid[fav.item_uuid] ?? (sectionsSettled ? null : undefined)
                           : null
                       }
                       selected={selectedIds.has(fav.id)}

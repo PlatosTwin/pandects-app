@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, loadEnv, Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import fs from "fs";
@@ -6,7 +7,7 @@ import { releaseDefines } from "./scripts/published-release.ts";
 import { FRONTEND_SECURITY_HEADERS } from "./shared/security-headers";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const host = env.VITE_DEV_HOST?.trim() || "localhost";
   const httpsCert = env.VITE_DEV_HTTPS_CERT?.trim() || "";
@@ -18,6 +19,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     define: releaseDefines,
+    test: { setupFiles: ["scripts/vitest-setup.ts"] },
     server: {
       host,
       port: 8080,
@@ -62,6 +64,11 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), devSecurityHeadersPlugin(), criticalCssPlugin()],
     resolve: {
       alias: {
+        // The package names only its development build, with warnings for developers.
+        ...(command === "build" && {
+          "react-router/dom": path.resolve(__dirname, "node_modules/react-router/dist/production/dom-export.mjs"),
+          "react-router": path.resolve(__dirname, "node_modules/react-router/dist/production/index.mjs"),
+        }),
         "@": path.resolve(__dirname, "./client"),
         "@shared": path.resolve(__dirname, "./shared"),
         "@branding": path.resolve(__dirname, "../branding"),

@@ -5,9 +5,9 @@ import type { Agreement } from "@shared/agreement";
 import { StarButton } from "@/components/StarButton";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { findColors, type FindTerm } from "@/components/reader/find-highlight";
-import type { ReadingOptions, TermHighlightMode } from "@/components/reader/reader-preferences";
+import type { AgreementTextSize, ReadingOptions, TermHighlightMode } from "@/components/reader/reader-preferences";
 import { Button } from "@/components/ui/button";
-import { useCopyToClipboard } from "@/components/ui/copy-button";
+import { CopyLinkButton } from "@/components/CopyLinkButton";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -21,11 +21,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ExternalLink } from "@/components/ui/external-link";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useToast } from "@/hooks/use-toast";
 import { buildAgreementHref, type AgreementOrigin } from "@/lib/agreement-links";
 import { cn } from "@/lib/utils";
-
-export type AgreementTextSize = "small" | "medium" | "large";
 
 function keepOptionsOpen(event: Event) {
   event.preventDefault();
@@ -119,8 +116,6 @@ export function ReaderHeader({
   savedExcerpts,
   excerpts,
 }: ReaderHeaderProps) {
-  const { toast } = useToast();
-  const { copy } = useCopyToClipboard();
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   // Pins sit beside Contents, which leaves the breadcrumb no room for the terms.
@@ -143,7 +138,8 @@ export function ReaderHeader({
           <div className="flex min-w-0 flex-1 items-baseline gap-1.5">
             <h1
               id="agreement-reader-title"
-              className="min-w-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
+              // The acquirer gives way first. A long target is cut at the full width.
+              className="max-w-full shrink-0 truncate text-base font-semibold tracking-tight text-foreground sm:text-lg"
               title={showAcquirer ? `${title}, Acquirer: ${acquirerName}` : title}
             >
               {title}
@@ -248,6 +244,11 @@ export function ReaderHeader({
             showTagSwatches={false}
           />
 
+          <CopyLinkButton
+            label="Copy link"
+            path={() => buildAgreementHref({ agreementUuid })}
+            className="size-10 p-0 max-[359px]:w-8 lg:w-auto lg:px-2"
+          />
           <DropdownMenu modal={false}>
             <DropdownMenuTrigger asChild>
               <Button
@@ -330,20 +331,6 @@ export function ReaderHeader({
                   <DropdownMenuSeparator />
                 </>
               ) : null}
-              <DropdownMenuItem
-                onSelect={() => {
-                  const href = `${window.location.origin}${buildAgreementHref({ agreementUuid })}`;
-                  void copy(href).then((ok) =>
-                    toast(
-                      ok
-                        ? { title: "Link copied" }
-                        : { title: "Couldn't copy the link", variant: "destructive" },
-                    ),
-                  );
-                }}
-              >
-                Copy link to agreement
-              </DropdownMenuItem>
               {agreement.url ? (
                 <DropdownMenuItem asChild>
                   <ExternalLink href={agreement.url} className="flex w-full">

@@ -137,6 +137,7 @@
           "list_agreements"
         ],
         "returned_by_tools": [
+          "search_agreements",
           "search_sections",
           "search_tax_clauses",
           "list_agreements",
@@ -481,6 +482,7 @@
           "list_agreements"
         ],
         "returned_by_tools": [
+          "search_agreements",
           "search_sections",
           "search_tax_clauses",
           "list_agreements",
@@ -1019,8 +1021,8 @@
         "get_section_snippet"
       ],
       "representation": "taxonomy_assignment",
-      "canonical_or_proxy": "canonical",
-      "scope_note": "Specific performance is typically represented through clause-family assignments and supporting section text."
+      "canonical_or_proxy": "proxy",
+      "scope_note": "One node covers specific performance and the clause that remedies are cumulative. Check the section text to tell them apart."
     },
     {
       "concept": "antitrust efforts",
@@ -1031,7 +1033,7 @@
       ],
       "representation": "taxonomy_assignment",
       "canonical_or_proxy": "proxy",
-      "scope_note": "Antitrust-efforts concepts may span several nearby clause families and should be validated in the returned section text."
+      "scope_note": "The efforts standard, the antitrust filings, and the remedies that a buyer must accept have separate nodes. Check the section text."
     },
     {
       "canonical_or_proxy": "canonical",
@@ -1081,7 +1083,7 @@
     {
       "name": "search_sections",
       "title": "Search clause sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "required_scopes": [
         "sections:search"
       ],
@@ -1332,37 +1334,37 @@
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not assume taxonomy hits are always canonical for the user concept; inspect interpretation notes, and the concept_notes section of get_server_capabilities, first."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not treat literal text search as semantic search: use suggest_clause_families for concepts and text_query for words or phrases that should actually appear in the clause."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not pass raw boolean-search operators, leading wildcards, or infix wildcards. Choose text_match_mode and use only a trailing * for word-prefix matching."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not follow this tool with get_section_snippets_batch for sections it just returned; pass include_snippet=true instead and save the round-trip."
     },
     {
       "tool": "search_sections",
-      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "use_when": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "do_not_use_for": "Do not read page_unique_agreement_count as a corpus-wide figure; it counts distinct agreements on the current page. Request count_mode=exact for the corpus-wide total_agreement_count. If the distinct count times out, this field can be absent even when total_count is exact."
     },
     {
@@ -1383,7 +1385,7 @@
     {
       "tool": "list_agreements",
       "use_when": "Use when filters are already known and you expect to paginate deeply or export exact result sets.",
-      "do_not_use_for": "Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor."
+      "do_not_use_for": "Do not reuse a cursor after changing a filter, sort_by, or sort_dir. The call is refused: start again without a cursor."
     },
     {
       "tool": "list_agreements",
@@ -1581,7 +1583,8 @@
           "page": {
             "type": "integer",
             "description": "1-based page number.",
-            "example": 1
+            "example": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -1593,9 +1596,10 @@
             "enum": [
               "year",
               "target",
-              "acquirer"
+              "acquirer",
+              "value"
             ],
-            "description": "Sort key. One of: `year`, `target`, `acquirer`."
+            "description": "`value` sorts by transaction_price_total, with missing values last in either direction, and adds that field and deal_status to each row."
           },
           "sort_dir": {
             "type": "string",
@@ -1607,10 +1611,10 @@
           },
           "query": {
             "type": "string",
-            "description": "Optional prefix search over target and acquirer names, or a 4-digit year string.",
+            "description": "Company name or 4-digit filing year. A name matches the start of any word in the target or acquirer name. Case, accents, and punctuation do not matter.",
             "example": "Slack",
             "examples": [
-              "Slack",
+              "Kroger",
               "2020"
             ]
           },
@@ -1663,13 +1667,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "transaction_price_total": {
             "type": "array",
@@ -1730,67 +1736,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -1847,10 +1864,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
-            "example": [
-              "ma.termination.fee.target"
-            ]
+            "description": "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
           },
           "any_counsel": {
             "type": "array",
@@ -1872,6 +1886,8 @@
                 "url",
                 "pandects_url",
                 "verified",
+                "transaction_price_total",
+                "deal_status",
                 "section_count",
                 "target_counsel",
                 "acquirer_counsel"
@@ -1990,6 +2006,18 @@
                 },
                 "pandects_url": {
                   "description": "Page on pandects.org for this agreement. A link to give the user. The SEC filing is a separate link.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "transaction_price_total": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "deal_status": {
                   "type": [
                     "string",
                     "null"
@@ -2139,6 +2167,10 @@
               "dump_ts"
             ],
             "type": "object"
+          },
+          "labeled_agreement_count": {
+            "description": "With standard_id: the agreements with clause-family labels that match all the other filters. total_count divided by it says how often the clause appears.",
+            "type": "integer"
           }
         },
         "additionalProperties": true,
@@ -2163,7 +2195,7 @@
         "sections:search"
       ],
       "pagination": "page",
-      "selection_hint": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly; text_query automatically focuses snippets when snippet_focus_terms is omitted.",
+      "selection_hint": "Use for literal clause-text retrieval, taxonomy-based retrieval, and agreement-section sampling. Pass include_snippet=true to read the matching language directly. Without snippet_focus_terms, a snippet centers on text_query, or with standard_id alone on the words that the label rests on.",
       "negative_guidance": [
         "Do not use this tool as a source of normalized document-level facts; it returns clause text and metadata attached to matching sections.",
         "Do not treat a missing taxonomy hit as proof that an agreement lacks the clause: labels cover part of the agreements. Check with text_query.",
@@ -2212,11 +2244,7 @@
             "items": {
               "type": "integer"
             },
-            "description": "Agreement filing years to include.",
-            "example": [
-              2022,
-              2023
-            ]
+            "description": "Agreement filing years to include."
           },
           "year_min": {
             "type": [
@@ -2261,20 +2289,14 @@
             "items": {
               "type": "string"
             },
-            "description": "Exact target company names to include.",
-            "example": [
-              "Slack Technologies, Inc."
-            ]
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Exact acquirer company names to include.",
-            "example": [
-              "salesforce.com, inc."
-            ]
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "standard_id": {
             "type": "array",
@@ -2283,8 +2305,7 @@
             },
             "description": "Clause type taxonomy standard IDs (Clause Type in the Search UI). These are the node IDs from `GET /v1/taxonomy` (the MCP tools get_clause_taxonomy and suggest_clause_families return the same IDs), such as `ma.governing_law`. Parent IDs expand to include descendant taxonomy nodes. Labels cover part of the agreements, so a filter returns only labeled agreements, and a missing result does not mean that the clause is absent. An unrecognized ID matches nothing. The REST response does not report it; the MCP tools list it under interpretation.unrecognized_standard_ids.",
             "example": [
-              "ma.termination.fee.target",
-              "ma.termination.fee.reverse"
+              "ma.termination.fee.target"
             ]
           },
           "transaction_price_total": {
@@ -2346,67 +2367,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -2498,15 +2530,15 @@
               "null"
             ],
             "description": "Filter to one section UUID.",
-            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+            "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
           },
           "text_query": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Case-insensitive literal section-text query (maximum 256 characters and 24 terms). Append `*` only to the end of a word for prefix matching; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
-            "example": "material adverse effect",
+            "description": "Literal section-text query that ignores case, accents, and quote style (maximum 256 characters and 24 terms). It searches the body of a section, not its heading. It matches whole words: `pandemic*` also finds \"pandemics\". Append `*` only to the end of a word; at most four prefix terms are allowed and each prefix stem must contain at least three characters. Boolean punctuation is treated as a separator.",
+            "example": "termination fee",
             "maxLength": 256,
             "examples": [
               "reasonable best efforts",
@@ -2556,7 +2588,8 @@
           "page": {
             "type": "integer",
             "description": "1-based page number.",
-            "example": 1
+            "example": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -2580,7 +2613,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Terms used to centre each snippet, as in get_section_snippet. Only applies when include_snippet is true."
+            "description": "Terms to center each snippet on, as in get_section_snippet. Without them, a snippet centers on text_query, or with standard_id alone on the words that the label rests on. Only applies when include_snippet is true."
           },
           "snippet_max_chars": {
             "type": "integer",
@@ -2985,13 +3018,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "tax_standard_id": {
             "type": "array",
@@ -3067,67 +3102,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -3179,7 +3225,8 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Filter to one tax clause UUID."
           },
           "include_rep_warranty": {
             "type": [
@@ -3216,7 +3263,9 @@
             ]
           },
           "page": {
-            "type": "integer"
+            "type": "integer",
+            "maximum": 10000000,
+            "description": "1-based page number."
           },
           "page_size": {
             "type": "integer",
@@ -3488,7 +3537,7 @@
       "selection_hint": "Use when filters are already known and you expect to paginate deeply or export exact result sets.",
       "negative_guidance": [
         "Do not use this tool for free-text exploration; prefer search_agreements when you are still discovering names or years.",
-        "Do not reuse a cursor after changing sort_by or sort_dir; it is rejected with an agent-visible error instead of silently producing a corrupted page sequence -- restart pagination without a cursor.",
+        "Do not reuse a cursor after changing a filter, sort_by, or sort_dir. The call is refused: start again without a cursor.",
         "Do not pull full agreement text through this tool at corpus scale; project fields=[\"agreement_uuid\", \"url\", ...] and fetch bodies from the returned EDGAR url out-of-band."
       ],
       "response_examples": [
@@ -3588,13 +3637,15 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact target company names to include, such as `Slack Technologies, Inc.`."
           },
           "acquirer": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Exact acquirer company names to include, such as `salesforce.com, inc.`."
           },
           "transaction_price_total": {
             "type": "array",
@@ -3655,67 +3706,78 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Form of consideration paid to the target's holders. One of: `stock`, `cash`, `assets`, `mixed`, `unknown`. Another value matches nothing and gives no error."
           },
           "target_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the target is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "acquirer_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquirer is a public or private company. One of: `public`, `private`. Another value matches nothing and gives no error."
           },
           "target_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the target, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "acquirer_counsel": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Law firm that advised the acquirer, such as `Goodwin Procter`. `GET /v1/counsel` lists the names (MCP: `get_counsel_catalog`). Another name matches nothing and gives no error. A blank name is refused."
           },
           "target_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the target's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "acquirer_industry": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "NAICS codes of the acquirer's industry, from `GET /v1/naics` (MCP: `get_naics_catalog`). A two-digit sector code also matches its subsectors: `62` finds `621` to `624`. NAICS splits three sectors over several codes. For all of Manufacturing, send `31`, `32`, and `33`; for Retail Trade, `44` and `45`; for Transportation and Warehousing, `48` and `49`. A code that no agreement has matches nothing and gives no error."
           },
           "deal_status": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal outcome to date. One of: `pending`, `complete`, `cancelled`. Another value matches nothing and gives no error."
           },
           "attitude": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Deal attitude. One of: `friendly`, `hostile`, `unsolicited`. Another value matches nothing and gives no error."
           },
           "deal_type": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Transaction structure. One of: `merger`, `stock_acquisition`, `asset_acquisition`, `tender_offer`, `membership_interest_purchase`. Another value matches nothing and gives no error."
           },
           "purpose": {
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "Whether the acquisition is strategic or financial. One of: `strategic`, `financial`. Another value matches nothing and gives no error."
           },
           "target_pe": {
             "type": "array",
@@ -3772,10 +3834,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Taxonomy node IDs. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it.",
-            "example": [
-              "ma.termination.fee.target"
-            ]
+            "description": "Taxonomy node IDs, such as `ma.termination.fee.target`. `GET /v1/agreements` answers 400 when this filter is present: over REST, use `GET /v1/search/agreements`. The MCP tools accept it."
           },
           "any_counsel": {
             "type": "array",
@@ -4224,7 +4283,8 @@
             "description": "When false, omit standard_id from each section entry to reduce response size. Default true."
           },
           "page": {
-            "type": "integer"
+            "type": "integer",
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer"
@@ -4364,6 +4424,27 @@
               "string",
               "null"
             ]
+          },
+          "interpretation": {
+            "additionalProperties": false,
+            "properties": {
+              "notes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "unrecognized_standard_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": true,
@@ -4464,7 +4545,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 1000,
-            "description": "Maximum sections returned per agreement (1-1000, default 200). Agreements run up to 530 sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
+            "description": "Maximum sections returned per agreement (1-1000, default 200). An agreement can have several hundred sections, so 20 of them uncapped is several thousand rows in one response. `sections_truncated` and `matched_section_count` report when the cap bit; use list_agreement_sections to page through a single long agreement."
           }
         },
         "additionalProperties": false,
@@ -4601,11 +4682,16 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "unrecognized_standard_ids": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               }
             },
             "additionalProperties": false,
             "required": [
-              "unresolved_agreement_uuids",
               "notes"
             ]
           }
@@ -4679,7 +4765,7 @@
               "null"
             ],
             "description": "Optional section UUID used when redacting anonymous responses to keep a focused neighborhood visible.",
-            "example": "5a1c8d11-2ff7-5724-8a7d-26ee05906467"
+            "example": "062c57c1-f2aa-59d8-9e67-10211ffac76b"
           },
           "neighbor_sections": {
             "type": "integer",
@@ -5471,7 +5557,8 @@
           },
           "page": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -5715,7 +5802,8 @@
           },
           "page": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 10000000
           },
           "page_size": {
             "type": "integer",
@@ -5969,7 +6057,8 @@
                 "target_pes",
                 "acquirer_pes"
               ]
-            }
+            },
+            "description": "Groups to return. Omit for every group except the long name lists (targets, acquirers, target_counsels, acquirer_counsels), which you request by name."
           }
         },
         "additionalProperties": false
@@ -6196,6 +6285,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "omitted_fields": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Name lists that a call without fields leaves out, with the number of values in each.",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -7219,6 +7315,15 @@
               },
               "note": {
                 "type": "string"
+              },
+              "latest_changes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
               }
             },
             "additionalProperties": false,
@@ -7226,6 +7331,7 @@
               "latest_version",
               "latest_released",
               "breaking_changes_in_latest",
+              "latest_changes",
               "url",
               "api_route",
               "note"
@@ -7910,11 +8016,12 @@
         "properties": {
           "query": {
             "type": "string",
-            "description": "Case-insensitive substring filter on canonical_name. Omit to return all entries."
+            "description": "Part of the firm name. Punctuation, accents, and endings such as LLP do not matter. Omit to return all entries."
           },
           "limit": {
             "type": "integer",
-            "description": "Maximum number of entries to return. Omit for no limit."
+            "description": "Maximum number of entries to return. Omit for no limit.",
+            "maximum": 10000000
           }
         },
         "additionalProperties": false
@@ -7940,6 +8047,21 @@
                 "canonical_name"
               ]
             }
+          },
+          "interpretation": {
+            "additionalProperties": false,
+            "properties": {
+              "notes": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "notes"
+            ],
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -8056,9 +8178,11 @@
         {
           "description": "Response excerpt. Corpus count summary.",
           "content": {
-            "agreements": 9902,
-            "sections": 967121,
-            "pages": 943587
+            "agreements": 12332,
+            "sections": 1210993,
+            "pages": 1125912,
+            "agreements_with_clause_labels": 4648,
+            "agreements_with_tax_clause_labels": 4644
           }
         }
       ],
@@ -8087,11 +8211,19 @@
           },
           "pages": {
             "type": "integer"
+          },
+          "agreements_with_clause_labels": {
+            "type": "integer"
+          },
+          "agreements_with_tax_clause_labels": {
+            "type": "integer"
           }
         },
         "additionalProperties": false,
         "required": [
           "agreements",
+          "agreements_with_clause_labels",
+          "agreements_with_tax_clause_labels",
           "sections",
           "pages"
         ]
@@ -8151,7 +8283,7 @@
                 "naics_catalog"
               ]
             },
-            "description": "Subset of trend sections to return. Valid values: ownership, target_industries, pairings, naics_catalog. Defaults to [ownership, target_industries]. pairings (every industry-by-industry cell) and naics_catalog (the full NAICS hierarchy) are large; request them explicitly, or call get_naics_catalog for the catalog."
+            "description": "Trend sections to return: ownership (the default), target_industries, pairings (every industry-by-industry cell), and naics_catalog (the full NAICS hierarchy, as in get_naics_catalog). target_industries and pairings have over a thousand rows of 100 to 200 characters each. Narrow target_industries with year_min and year_max."
           },
           "year_min": {
             "type": [
@@ -8484,6 +8616,13 @@
             "required": [
               "naics"
             ]
+          },
+          "omitted_sections": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Sections that a call without sections leaves out, with the number of rows in each.",
+            "type": "object"
           }
         },
         "additionalProperties": false,
@@ -8509,7 +8648,7 @@
           "description": "Response excerpt. Acknowledgment with the stored feedback id.",
           "content": {
             "feedback_id": "0d9c1f7e-0000-0000-0000-000000000000",
-            "recorded_at": "2026-08-04T12:00:00",
+            "recorded_at": "2026-08-04T12:00:00Z",
             "category": "missing_capability",
             "message": "Feedback recorded — thank you. Keep filing observations as you hit them; a short wrap-up submission at the end of a session is also welcome."
           }
@@ -8637,7 +8776,7 @@
     {
       "name": "discover agreements by counsel",
       "steps": [
-        "list_filter_options",
+        "get_counsel_catalog",
         "search_agreements",
         "get_agreement"
       ]

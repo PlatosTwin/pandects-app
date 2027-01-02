@@ -265,6 +265,28 @@ class PushPublishGuardTests(unittest.TestCase):
                 self.assertIn("Type publish to continue", result.stdout)
                 self.assertIn("Not confirmed", result.stdout)
 
+    def test_no_list_is_piped_into_a_grep_that_stops_early(self) -> None:
+        # With pipefail, a name that is in the list counted as missing when grep
+        # stopped before the writer did. It happened about once in 1,000 checks.
+        script = (_BULK / "push_to_r2.sh").read_text(encoding="utf-8")
+        code = [line for line in script.splitlines() if not line.lstrip().startswith("#")]
+        self.assertEqual([line for line in code if re.search(r"\|\s*grep\s+-\w*q", line)], [])
+
+    def test_dump_only_takes_the_named_tables_and_refuses_an_unknown_one(self) -> None:
+        s = self._scratch()
+        script = str(s.repo / "bulk" / "push_to_r2.sh")
+        for tables, known in (("naics_sectors,xml", True), ("xml,no_such_table", False), ("xm", False)):
+            with self.subTest(tables=tables):
+                result = subprocess.run(
+                    ["bash", script, "--dump-only", str(s.root / "out"), "--tables", tables],
+                    env=s.env, capture_output=True, text=True, timeout=60,
+                )
+                refused = "is in no table allowlist" in result.stdout
+                self.assertEqual(refused, not known, result.stdout + result.stderr)
+                # Only the first run names known tables, so only it dumps, and only those.
+                dumped = set(re.findall(r"\bpdx\.(\w+)", s.stub_log()))
+                self.assertEqual(dumped, {"naics_sectors", "xml"}, s.stub_log())
+
     def test_typed_publish_on_origin_main_proceeds(self) -> None:
         s = self._scratch()
         result = self._push(s, "publish\n")

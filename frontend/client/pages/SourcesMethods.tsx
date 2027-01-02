@@ -3,10 +3,7 @@ import { DocsTableOfContents } from "@/components/DocsTableOfContents";
 import { PageShell } from "@/components/PageShell";
 import { scheduleWhenBrowserIdle } from "@/lib/idle";
 import { GapsSection } from "./sources-methods/GapsSection";
-import {
-  MlModelsSection,
-  type MetricsData,
-} from "./sources-methods/MlModelsSection";
+import { MlModelsSection } from "./sources-methods/MlModelsSection";
 import { OverviewSection } from "./sources-methods/OverviewSection";
 import { PipelineSection } from "./sources-methods/PipelineSection";
 import { ValidationsSection } from "./sources-methods/ValidationsSection";
@@ -16,20 +13,20 @@ import { usePipelineProgress } from "./sources-methods/use-pipeline-progress";
 const NAV_ITEMS = [
   { id: "overview", label: "Overview" },
   { id: "gaps-and-callouts", label: "Coverage and limitations" },
-  { id: "data-pipeline-architecture", label: "Pipeline Architecture" },
+  { id: "data-pipeline-architecture", label: "Pipeline architecture" },
   { id: "validations", label: "Validations" },
-  { id: "ml-models", label: "ML Models" },
+  { id: "ml-models", label: "ML models" },
   {
     id: "exhibit-model",
-    label: "Exhibit Model",
+    label: "Exhibit model",
     indent: true,
   },
   {
     id: "page-classifier-model",
-    label: "Page Classifier Model",
+    label: "Page classifier model",
     indent: true,
   },
-  { id: "tagging-model", label: "Tagging Model", indent: true },
+  { id: "tagging-model", label: "Tagging model", indent: true },
 ];
 
 export default function SourcesMethods() {
@@ -38,7 +35,7 @@ export default function SourcesMethods() {
   const [shouldLoadMetrics, setShouldLoadMetrics] = useState(
     () => typeof window !== "undefined" && !("IntersectionObserver" in window),
   );
-  const [metricsData, setMetricsData] = useState<MetricsData | null>(null);
+  const [showMetrics, setShowMetrics] = useState(false);
 
   // Targets below the metrics need them loaded to settle their offsets.
   const loadMetrics = useCallback(() => setShouldLoadMetrics(true), []);
@@ -67,31 +64,13 @@ export default function SourcesMethods() {
 
   useEffect(() => {
     if (!shouldLoadMetrics) return;
-    let cancelled = false;
-
-    const load = () => {
-      void import("./sources-methods/sources-methods-metrics").then((mod) => {
-        if (cancelled) return;
-        setMetricsData({
-          classifier: mod.classifierEvalData,
-          ner: mod.nerEvalData,
-          exhibit: mod.exhibitEvalData,
-        });
-      });
-    };
-
-    const cancelLoad = scheduleWhenBrowserIdle(load, 1800, 800);
-
-    return () => {
-      cancelled = true;
-      cancelLoad();
-    };
+    return scheduleWhenBrowserIdle(() => setShowMetrics(true), 1800, 800);
   }, [shouldLoadMetrics]);
 
   return (
     <PageShell
       layout="docs"
-      title="Sources & Methods"
+      title="Sources & methods"
       toc={
         <DocsTableOfContents
           items={NAV_ITEMS.map(({ id, label, indent }) => ({
@@ -117,7 +96,7 @@ export default function SourcesMethods() {
 
         <ValidationsSection />
 
-        <MlModelsSection metricsRef={metricsRef} metricsData={metricsData} />
+        <MlModelsSection metricsRef={metricsRef} showMetrics={showMetrics} />
       </article>
     </PageShell>
   );

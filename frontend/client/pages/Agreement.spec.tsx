@@ -3,6 +3,7 @@ import { QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/toaster";
 import { authFetch } from "@/lib/auth-fetch";
 import { createQueryClient } from "@/lib/query-client";
 import { keys } from "@/lib/query-keys";
@@ -14,6 +15,10 @@ const agreement = {
   xml: '<document><body><section uuid="s1" title="Section 1.1"><text>Buyer agrees.</text></section></body></document>',
 };
 const mocks = vi.hoisted(() => ({ user: null as { id: string } | null, listFavorites: vi.fn() }));
+// It has its own spec, and would add a request here.
+vi.mock("@/components/reader/AboutAgreement", () => ({
+  AboutAgreement: ({ agreementUuid }: { agreementUuid: string }) => <p>About {agreementUuid}</p>,
+}));
 vi.mock("@/lib/auth-fetch", () => ({ authFetch: vi.fn() }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: mocks.user }) }));
 vi.mock("@/hooks/use-taxonomy", () => ({ useTaxonomy: () => ({ taxonomyTree: null }) }));
@@ -69,6 +74,22 @@ it("shows saved excerpts when the URL has the id in uppercase", async () => {
   serve();
   openPage(ID.toUpperCase());
   expect(await screen.findByRole("button", { name: "Saved excerpts (1)" })).toBeTruthy();
+});
+
+it("shows the deal's details after the text, and its name in the title", async () => {
+  serve();
+  openPage();
+  expect(await screen.findByText(`About ${ID}`)).toBeTruthy();
+  await waitFor(() => expect(document.title).toMatch(/ agreement( \(\d{4}\))? \| Pandects$/));
+});
+
+it.each(["not-an-id", "00000000-0000-4000-8000-00000000000"])("opens the agreement when the section id in the link is damaged: %s", async (focus) => {
+  serve();
+  render(<Toaster />);
+  openPage(`${ID}?focusSectionUuid=${focus}`);
+  expect(await screen.findByText("Buyer agrees.")).toBeTruthy();
+  expect(await screen.findByText("This section is no longer in this agreement.")).toBeTruthy();
+  expect(vi.mocked(authFetch).mock.calls.filter(([url]) => String(url).includes("focus_section_uuid"))).toEqual([]);
 });
 
 describe("offline", () => {

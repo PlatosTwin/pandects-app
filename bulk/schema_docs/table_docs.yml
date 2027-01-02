@@ -158,9 +158,14 @@ tables:
       acquirer_pe: 1 if the stored acquirer is a private equity sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name is 0.
       metadata_sources: >-
         JSON blob of per-field citations backing the extracted deal metadata
-        (field, source URL, supporting quote). New citations also have `model`,
-        the ID of the AI model that wrote them. Citations from before 2026-12-29
-        do not have this key, because the model was not recorded.
+        (field, source URL, supporting quote in `excerpt`). A citation can have
+        no `excerpt`: the link then supports the value without a quote. New
+        citations also have `model`, the ID of the AI model that wrote them.
+        Citations from before 2026-12-29 do not have this key, because the model
+        was not recorded. The newest citations also have `quote_check`: `exact`
+        means that the quote was found word for word in the saved text of the
+        agreement, and `no saved copy` means that the source was not saved, so
+        the quote was not checked.
       metadata: 1 once AI deal-metadata extraction has completed for this agreement. NULL when it has not run.
       verified: >-
         Always NULL. It is reserved for a review of the deal metadata by hand,
@@ -766,10 +771,10 @@ relationships:
   - section_taxonomy_labels.concept_id > taxonomy_nodes.node_id
   - taxonomy_labeled_agreements.agreement_uuid - agreements.agreement_uuid
   - tax_clause_assignments.clause_uuid > clauses.clause_uuid
-  - tax_clause_assignments.standard_id > tax_clause_taxonomy_l3.standard_id
+  - tax_clause_assignments.standard_id > taxonomy_nodes.node_id
   - latest_sections_search.section_uuid - sections.section_uuid
   - latest_sections_search.agreement_uuid > agreements.agreement_uuid
   - latest_sections_search_standard_ids.section_uuid > latest_sections_search.section_uuid
-  - latest_sections_search_standard_ids.standard_id > taxonomy_l3.standard_id
+  - latest_sections_search_standard_ids.standard_id > taxonomy_nodes.node_id
   - naics_sub_sectors.sector_code > naics_sectors.sector_code
   - agreement_index_summary.agreement_uuid - agreements.agreement_uuid

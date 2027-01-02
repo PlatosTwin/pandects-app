@@ -164,7 +164,7 @@ const sidebars: SidebarsConfig = {
   openApiSidebar: [
     {
       type: "category",
-      label: "API Reference",
+      label: "API reference",
       link: firstGroup.link,
       collapsible: false,
       collapsed: false,

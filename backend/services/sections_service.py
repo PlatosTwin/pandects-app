@@ -7,10 +7,11 @@ from typing import Any, NamedTuple, cast
 from marshmallow import ValidationError
 from sqlalchemy import asc, desc, func
 from sqlalchemy.exc import DatabaseError
+from sqlalchemy.orm import aliased
 from werkzeug.exceptions import ServiceUnavailable
 
 from backend.core.caching import ttl_cached
-from backend.core.fulltext_slots import fulltext_slot
+from backend.core.fulltext_slots import fulltext_slot, sort_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.services.filtering import (
     apply_agreement_filters,
@@ -19,23 +20,29 @@ from backend.services.filtering import (
     join_indexed_label_sections,
 )
 from backend.core.deps import AccessContextProtocol, AgreementsDeps, SectionsServiceDeps
-from backend.services.search_counts import build_search_count_cache_key, known_exact_count
-from backend.services.dumps import current_dump_version_token
-from backend.services.search_count_policy import (
-    estimated_query_row_count,
-    sections_total_count_metadata,
+from backend.services.search_counts import (
+    DistinctCount,
+    build_search_count_cache_key,
+    estimated_latest_sections_search_table_rows,
+    known_exact_count,
+    remember_exact_count,
 )
+from backend.services.dumps import current_dump_version_token
 from backend.services.text_search_plans import (
+    PAGE_TOO_SLOW_MESSAGE,
+    is_statement_timeout_error,
     SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE,
-    TEXT_QUERY_TOO_EXPENSIVE_MESSAGE,
     apply_section_text_join,
     budgeted_exact_count,
     build_section_text_candidate_expression,
+    build_section_text_phrase_expression,
     fetch_with_text_plan_race,
     is_text_plan_exhausted_error,
+    text_plan_cache_key,
+    text_query_too_expensive_message,
+    word_frequency,
 )
 from backend.schemas.sections import SectionsArgsPayload
-from backend.core.text_search import compile_phrase_text_pattern
 from backend.models.main_db import (
     XML,
     expand_taxonomy_standard_ids_cached,
@@ -44,7 +51,8 @@ from backend.models.main_db import (
     standard_id_filter_expr,
     year_from_filing_date_value,
 )
-from backend.services.taxonomy_service import TAXONOMY_FILTER_NOTES
+from backend.services.taxonomy_service import TAXONOMY_PROXY_NOTE, taxonomy_total_note
+from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS
 from backend.core.runtime_utils import (
     dedupe_preserve_order,
     pagination_metadata,
@@ -89,26 +97,70 @@ def apply_section_visibility(
     )
     if excluded:
         query = query.filter(latest.agreement_uuid.notin_(excluded))
-    # The clause-only count plan also needs these exclusions on the mapping table.
+    # The clause count also needs these exclusions on the mapping table.
     return query, excluded
 
 
-def _clause_only_count_query(
+def _labeled_agreements_query(deps: SectionsServiceDeps, filter_args: dict[str, object]) -> Any:
+    """The agreements that have a label and match the deal filters.
+
+    Every section of an agreement holds the same deal data, because the ETL writes
+    them together, so one search row per agreement decides for all its sections.
+    """
+    mapping = deps.LatestSectionsSearchStandardId
+    latest = deps.LatestSectionsSearch
+    labeled = deps.db.session.query(mapping.agreement_uuid).distinct().subquery()
+    sibling = aliased(latest)
+    one_section = (
+        deps.db.session.query(sibling.section_uuid)
+        .filter(sibling.agreement_uuid == labeled.c.agreement_uuid)
+        .limit(1)
+        .correlate(labeled)
+        .scalar_subquery()
+    )
+    return apply_agreement_filters(
+        deps.db.session.query(latest.agreement_uuid)
+        .select_from(labeled)
+        .join(latest, latest.section_uuid == one_section),
+        latest,
+        filter_args,
+        agreement_counsel=deps.AgreementCounsel,
+        counsel=deps.Counsel,
+    ).distinct()
+
+
+def _clause_count_query(
     deps: SectionsServiceDeps,
     expanded_standard_ids: list[str],
     *,
+    parsed_args: SectionsArgsPayload,
     ineligible_uuids: tuple[str, ...],
     column: str = "section_uuid",
-) -> Any:
-    """Count distinct sections or agreements whose labels match the page query."""
+) -> DistinctCount:
+    """Count distinct sections or agreements whose labels match the page query.
+
+    Do not count the page query itself. Inside COUNT(*), MariaDB cannot turn its
+    EXISTS into a join, so it reads every section that matches the deal filters.
+    """
     mapping = deps.LatestSectionsSearchStandardId
-    latest = deps.LatestSectionsSearch
-    query = join_indexed_label_sections(
-        deps.db.session.query(getattr(mapping, column)), mapping, latest
-    ).filter(mapping.standard_id.in_(expanded_standard_ids))
+    filter_args = cast(dict[str, object], cast(object, parsed_args))
+    counted = getattr(mapping, column)
+    query = deps.db.session.query(counted)
+    if has_agreement_filters(filter_args):
+        matching = _labeled_agreements_query(deps, filter_args).subquery()
+        # Start from the matching agreements. With a long list of labels, MariaDB
+        # would otherwise read the whole label table and join the agreements last.
+        query = (
+            query.select_from(matching)
+            .join(mapping, mapping.agreement_uuid == matching.c.agreement_uuid)
+            .prefix_with("STRAIGHT_JOIN", dialect="mysql")
+        )
+    query = join_indexed_label_sections(query, mapping, deps.LatestSectionsSearch).filter(
+        mapping.standard_id.in_(expanded_standard_ids)
+    )
     if ineligible_uuids:
         query = query.filter(mapping.agreement_uuid.notin_(list(ineligible_uuids)))
-    return query.distinct()
+    return DistinctCount(query, counted)
 
 
 def _sections_count_metadata_payload(
@@ -120,9 +172,8 @@ def _sections_count_metadata_payload(
     planning_reliability = "high"
     if total_count_is_approximate:
         planning_reliability = (
-            "medium"
-            if count_method in {"table_estimate", "fulltext_candidate_count"}
-            else "low"
+            # The other methods are bounds, and the exact total can be far away.
+            "medium" if count_method == "table_estimate" else "low"
         )
     return {
         "mode": "estimated" if total_count_is_approximate else "exact",
@@ -138,6 +189,7 @@ def _sections_interpretation_payload(
     standard_ids_expanded: bool,
     total_count_is_approximate: bool,
     count_method: str,
+    agreement_count_timed_out: bool,
 ) -> dict[str, object]:
     applied_filters: list[dict[str, str]] = []
     for field_name in (
@@ -211,22 +263,24 @@ def _sections_interpretation_payload(
             }
         )
         notes.append(
-            "Text search is case-insensitive and literal; a trailing `*` performs word-prefix matching."
+            "Text search ignores case, accents, and the kind of quote or apostrophe, and is otherwise literal; a trailing `*` performs word-prefix matching."
         )
     if taxonomy_filters:
-        notes.extend(TAXONOMY_FILTER_NOTES)
+        notes.extend((TAXONOMY_PROXY_NOTE, taxonomy_total_note()))
     if total_count_is_approximate:
         if count_method == "filtered_lower_bound":
-            notes.append("The count timed out. The total is a lower bound. Follow has_next to page through matches.")
-        elif count_method == "fulltext_candidate_count":
             notes.append(
-                "The text count is a stable upper bound from indexed all-term candidates; "
-                "use count_mode=exact when phrase-filtered pagination certainty matters."
+                "There are too many matches to count in the time limit. The total is a lower bound. "
+                "Follow has_next to page through matches."
             )
         else:
             notes.append("Counts are approximate under the current mode; use count_mode=exact when pagination certainty matters.")
     elif count_method == "query_count":
-        notes.append("Counts were computed exactly from the current filtered query.")
+        notes.append(
+            "The section total is exact. The count of agreements timed out, so total_agreement_count is missing."
+            if agreement_count_timed_out
+            else "Counts were computed exactly from the current filtered query."
+        )
 
     return {
         "applied_filters": applied_filters,
@@ -236,43 +290,18 @@ def _sections_interpretation_payload(
     }
 
 
-def _count_with_timeout_fallback(
-    deps: SectionsServiceDeps,
-    *,
-    query: Any,
-    cache_key: str | None,
-) -> tuple[int | None, bool]:
-    """Exact COUNT(*) when it fits the budget, otherwise an optimizer estimate.
-
-    A common phrase can match a sixth of the corpus, where an exact count costs
-    far more than the page it accompanies. Returns (count, is_exact); the count
-    is None only when the estimate is also unavailable.
-    """
-    counted = budgeted_exact_count(
-        deps.db,
-        cached_exact_query_count=deps._cached_exact_query_count,
-        query=query,
-        cache_key=cache_key,
-    )
-    if counted is not None:
-        return counted, True
-    # EXPLAIN reports rows=1 for a FULLTEXT plan, so this is None for exactly the
-    # phrases that need it most; callers fall back to a page-derived lower bound.
-    return estimated_query_row_count(deps, query), False
-
-
 class _SectionQueries(NamedTuple):
     """The ID-only queries of one /v1/sections request, sharing one filter set."""
 
     page_query: Any
     alternate_query: Any
-    text_count_query: Any
     count_query: Any
     agreement_count_query: Any
     ineligible_uuids: tuple[str, ...]
     standard_ids_expanded: bool
     text_active: bool
     phrase_mode: bool
+    filtered_terms: bool
 
 
 def _section_sort(latest: Any, sort_by: str, *, descending: bool) -> Callable[[Any], Any]:
@@ -373,13 +402,18 @@ def _section_id_query(
             # Only this plan computes the total. Keep the original LIMIT-only
             # page available if counting every match would time out.
             alternate_query = apply_sort(scoped).add_columns(func.count().over().label("matched_total"))
+        elif not phrase_mode and parsed_args["sort_by"] == "year" and parsed_args["count_mode"] == "auto":
+            # COALESCE keeps MATCH from driving the query here too, so MariaDB walks the
+            # sections by date and stops at a full page. A bare MATCH reads every match
+            # before it can sort them. That is the work of an exact count, so a request
+            # for one keeps that plan. No index serves the other sort orders.
+            alternate_query = apply_sort(base_query.filter(func.coalesce(match, 0)))
     else:
         candidate_query = base_query
-    text_count_query = candidate_query
 
     if phrase_mode:
-        phrase_expression = cast(Any, section_text_search.normalized_text).op("REGEXP")(
-            compile_phrase_text_pattern(cast(str, text_query))
+        phrase_expression = build_section_text_phrase_expression(
+            section_text_search.normalized_text, text_query=cast(str, text_query)
         )
         # Both plans select the same rows: the REGEXP is the authoritative phrase
         # filter, and the FULLTEXT predicate only narrows candidates ahead of it.
@@ -395,32 +429,33 @@ def _section_id_query(
     # candidate predicate: counting it means running the phrase REGEXP across the
     # whole corpus instead of across the phrase's candidates.
     count_query = q
+    page_query = q
+    if text_active and not filtered_terms:
+        # This plan reads the text of every candidate and collects all matches before
+        # it can sort them, so the page can carry the exact total at no extra read.
+        page_query = q.add_columns(func.count().over().label("matched_total"))
     agreement_count_query = q.order_by(None).with_entities(latest.agreement_uuid).distinct()
-    if (
-        expanded_standard_ids
-        and not text_active
-        and not (section_uuid and section_uuid.strip())
-        and not has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
-    ):
-        count_query = _clause_only_count_query(
-            deps, expanded_standard_ids, ineligible_uuids=ineligible_uuids
+    if expanded_standard_ids and not text_active and not (section_uuid and section_uuid.strip()):
+        count_query = _clause_count_query(
+            deps, expanded_standard_ids, parsed_args=parsed_args, ineligible_uuids=ineligible_uuids
         )
-        agreement_count_query = _clause_only_count_query(
+        agreement_count_query = _clause_count_query(
             deps,
             expanded_standard_ids,
+            parsed_args=parsed_args,
             ineligible_uuids=ineligible_uuids,
             column="agreement_uuid",
         )
     return _SectionQueries(
-        page_query=q,
+        page_query=page_query,
         alternate_query=alternate_query,
-        text_count_query=text_count_query,
         count_query=count_query,
         agreement_count_query=agreement_count_query,
         ineligible_uuids=ineligible_uuids,
         standard_ids_expanded=standard_ids_expanded,
         text_active=text_active,
         phrase_mode=phrase_mode,
+        filtered_terms=filtered_terms,
     )
 
 
@@ -434,8 +469,12 @@ def _section_total_count(
     item_count: int,
     has_next: bool,
     count_cache_key: str,
+    countable: bool,
 ) -> tuple[int, bool, str]:
-    """Return the section total, whether it is approximate, and its source."""
+    """Return the section total, whether it is approximate, and its source.
+
+    ``countable`` is false if an automatic count would read too many sections.
+    """
     count_mode = parsed_args["count_mode"]
     page_end = ((page - 1) * page_size) + item_count
     if not has_next and (page == 1 or item_count > 0):
@@ -445,43 +484,35 @@ def _section_total_count(
         cached_total = known_exact_count(count_cache_key)
         if cached_total is not None:
             return cached_total, False, "query_count"
-        # A past-end offset gives no lower bound. Keep that potentially broad
-        # count inside the same time budget as explicit exact requests.
-        if not queries.text_active and has_next:
-            section_uuid = parsed_args["section_uuid"]
-            has_filters = bool(
-                has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
-                or parsed_args["standard_id"]
-                or (section_uuid and section_uuid.strip())
-            )
-            return sections_total_count_metadata(
-                deps,
-                query=queries.count_query,
-                page=page,
-                page_size=page_size,
-                item_count=item_count,
-                has_next=has_next,
-                has_filters=has_filters,
-                count_mode=count_mode,
-                count_cache_key=count_cache_key,
-            )
+        section_uuid = parsed_args["section_uuid"]
+        unfiltered = not (
+            queries.text_active
+            or has_agreement_filters(cast(dict[str, object], cast(object, parsed_args)))
+            or parsed_args["standard_id"]
+            or (section_uuid and section_uuid.strip())
+        )
+        if unfiltered and has_next:
+            estimate = estimated_latest_sections_search_table_rows(deps.db)
+            # A true total cannot be smaller than the matches this page shows.
+            if estimate is not None and estimate > page_end:
+                return estimate, True, "table_estimate"
+        if has_next and not countable:
+            # Without this, the count would use all its time for almost every common
+            # word and then give this same bound.
+            return page_end + 1, True, "filtered_lower_bound"
 
-    # For an empty page beyond the end, the offset is an upper bound. A count
-    # of broader phrase candidates can exceed it, so count actual matches.
-    use_candidates = count_mode == "auto" and has_next
-    counted, counted_exactly = _count_with_timeout_fallback(
-        deps,
-        query=queries.text_count_query if use_candidates else queries.count_query,
-        cache_key=f"{count_cache_key}:fulltext-candidates" if use_candidates else count_cache_key,
+    # For an empty page beyond the end, the offset is an upper bound, so count the matches.
+    counted = budgeted_exact_count(
+        deps.db,
+        cached_exact_query_count=deps._cached_exact_query_count,
+        query=queries.count_query,
+        cache_key=count_cache_key,
+        # A count that nobody asked for must not refuse a requested one when it times out.
+        failure_key=f"{count_cache_key}:automatic" if count_mode == "auto" else None,
     )
-    if counted_exactly:
-        if use_candidates and queries.phrase_mode:
-            return cast(int, counted), True, "fulltext_candidate_count"
-        return cast(int, counted), False, "query_count"
+    if counted is not None:
+        return counted, False, "query_count"
 
-    # EXPLAIN can report one row for a FULLTEXT plan despite a full page.
-    if counted is not None and (counted > page_end) == has_next:
-        return counted, True, "table_estimate"
     return (page_end + 1 if has_next else 0), True, "filtered_lower_bound"
 
 
@@ -608,24 +639,42 @@ def _select_section_page(
         {**parsed_args, "excluded_agreements": queries.ineligible_uuids} if queries.ineligible_uuids else parsed_args,
     )
     offset = (page - 1) * page_size
+
+    def frequency() -> str:
+        return word_frequency(
+            deps.db,
+            section_text_search=deps.SectionTextSearch,
+            text_query=cast(str, parsed_args["text_query"]),
+            match_mode=parsed_args["text_match_mode"],
+        )
+
+    countable = True
     if queries.alternate_query is not None:
-        page_rows, _ = fetch_with_text_plan_race(
+        page_rows, served_by = fetch_with_text_plan_race(
             deps.db,
             fulltext_query=queries.page_query,
             date_scan_query=queries.alternate_query,
-            filtered_terms=not queries.phrase_mode,
-            cache_key=count_cache_key,
+            filtered_terms=queries.filtered_terms,
+            frequency=frequency if parsed_args["sort_by"] == "year" else None,
+            short_scan=parsed_args["text_match_mode"] != "phrase",
+            # The filtered term plan reads every match for its total in any order.
+            cache_key=text_plan_cache_key(
+                count_cache_key, sort_by=parsed_args["sort_by"], sort_direction=parsed_args["sort_direction"]
+            ) if not queries.filtered_terms else count_cache_key,
             offset=offset,
             limit=page_size + 1,
         )
+        # The date order wins for common words, and a count of those runs out of time.
+        countable = served_by is not queries.alternate_query or parsed_args["count_mode"] == "exact"
     else:
-        page_rows = cast(
-            list[object], queries.page_query.offset(offset).limit(page_size + 1).all()
-        )
+        page_query = queries.page_query.execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
+        page_rows = cast(list[object], page_query.offset(offset).limit(page_size + 1).all())
     has_next = len(page_rows) > page_size
     item_rows = page_rows[:page_size]
     matched_total = row_mapping_as_dict(item_rows[0]).get("matched_total") if item_rows else None
     if isinstance(matched_total, int):
+        # Another sort order, or a page past the end, can come from a plan without it.
+        remember_exact_count(count_cache_key, matched_total)
         total_count, total_count_is_approximate, count_method = matched_total, False, "query_count"
     else:
         total_count, total_count_is_approximate, count_method = _section_total_count(
@@ -637,6 +686,7 @@ def _select_section_page(
             item_count=len(item_rows),
             has_next=has_next,
             count_cache_key=count_cache_key,
+            countable=countable,
         )
     total_agreement_count = None
     if parsed_args["count_mode"] == "exact" and not total_count_is_approximate and (page > 1 or has_next):
@@ -668,18 +718,27 @@ def run_sections(
     )
 
     text_active = bool((parsed_args["text_query"] or "").strip())
+    if text_active:
+        slot = fulltext_slot(deps.db.engine)
+    elif parsed_args["sort_by"] != "year":
+        slot = sort_slot(deps.db.engine)
+    else:
+        slot = nullcontext()
     # Release the shared slot before loading XML, which does not run MATCH.
     try:
-        with fulltext_slot(deps.db.engine) if text_active else nullcontext():
+        with slot:
             queries = _section_id_query(deps, parsed_args=parsed_args)
             selected = _select_section_page(
                 deps, queries=queries, parsed_args=parsed_args, page=page, page_size=page_size
             )
     except DatabaseError as exc:
+        if not text_active and is_statement_timeout_error(exc):
+            deps.db.session.rollback()
+            raise ValidationError({"page": [PAGE_TOO_SLOW_MESSAGE]}) from exc
         if not (text_active and is_text_plan_exhausted_error(exc)):
             raise
         deps.db.session.rollback()
-        raise ValidationError({"text_query": [TEXT_QUERY_TOO_EXPENSIVE_MESSAGE]}) from exc
+        raise ValidationError({"text_query": [text_query_too_expensive_message(parsed_args["text_match_mode"])]}) from exc
 
     section_uuids = [
         section_id
@@ -708,6 +767,9 @@ def run_sections(
         for r in results
         if r.get("agreement_uuid") is not None
     })
+    total_agreement_count = selected.agreement_count
+    if count_mode == "exact" and page == 1 and not selected.has_next:
+        total_agreement_count = unique_agreement_count
     response: dict[str, object] = {
         "results": results,
         "unique_agreement_count": unique_agreement_count,
@@ -727,21 +789,18 @@ def run_sections(
             standard_ids_expanded=queries.standard_ids_expanded,
             total_count_is_approximate=selected.approximate,
             count_method=selected.method,
+            agreement_count_timed_out=count_mode == "exact" and total_agreement_count is None,
         ),
         **meta,
     }
-    total_agreement_count = selected.agreement_count
-    if count_mode == "exact" and page == 1 and not selected.has_next:
-        total_agreement_count = unique_agreement_count
     if total_agreement_count is not None:
         response["total_agreement_count"] = total_agreement_count
     return response
 
 
 __all__ = [
-    # The two messages stay only for the frozen MCP tests; drop them when the freeze ends.
+    # This message stays only for the frozen MCP tests. Drop it when the freeze ends.
     "SECTION_TEXT_SEARCH_UNAVAILABLE_MESSAGE",
-    "TEXT_QUERY_TOO_EXPENSIVE_MESSAGE",
     "apply_section_visibility",
     "section_text_matches_source",
     "run_sections",

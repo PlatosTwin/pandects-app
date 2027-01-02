@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router-dom";
+import { createPath, Link, useLocation } from "react-router-dom";
 import { Fragment, memo, type ReactNode } from "react";
 import type { MenuProps } from "./DeferredMenu";
 import { useFocusAfterVisit } from "./use-focus-after-visit";
@@ -11,6 +11,7 @@ import {
   PROJECT_LINKS,
   SEARCH_LINK,
   linkKey,
+  trackedName,
   type InternalNavLink,
   type NavLinkItem,
 } from "@/components/navigation-links";
@@ -65,7 +66,7 @@ function NavigationMobileMenuComponent({ trigger, open, onOpenChange }: MenuProp
         active={isActive(link)}
         onClick={() =>
           trackEvent(event, {
-            nav_item: link.label,
+            nav_item: trackedName(link),
             from_path: location.pathname,
             to_path: linkKey(link),
           })
@@ -144,6 +145,7 @@ function NavigationMobileMenuComponent({ trigger, open, onOpenChange }: MenuProp
                 <SheetClose asChild>
                   <Link
                     to="/account"
+                    state={{ next: createPath(location) }}
                     onClick={() => {
                       trackEvent("nav_signin_click", {
                         from_path: location.pathname,

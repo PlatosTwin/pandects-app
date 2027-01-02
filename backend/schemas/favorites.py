@@ -11,6 +11,13 @@ from backend.core.runtime_utils import STORABLE_TEXT_RE
 
 ITEM_TYPES = ("section", "agreement", "tax_clause", "excerpt")
 MAX_EXCERPT_LENGTH = 20_000
+MAX_NOTE_LENGTH = 10_000
+# An excerpt of the full length fits, also when each character takes two in JSON.
+_MAX_CONTEXT_LENGTH = 50_000
+# The list of favorites stops at MAX_FAVORITES (backend/services/favorites_service.py).
+_MAX_IDS = 5_000
+# Each of these goes on every favorite in the request.
+_MAX_BULK_TARGETS = 20
 _UUID = validate.Regexp(
     r"(?i)^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\Z", error="Not a valid UUID."
 )
@@ -75,13 +82,23 @@ def _validate_context(value: dict[str, object]) -> None:
     for text in _strings(value):
         _storable(text)
     try:
-        _ = json.dumps(value, allow_nan=False)
+        size = len(json.dumps(value, allow_nan=False, ensure_ascii=False))
     except ValueError:
         raise ValidationError("NaN and Infinity are not valid JSON.") from None
+    if size > _MAX_CONTEXT_LENGTH:
+        raise ValidationError(f"The context has more than {_MAX_CONTEXT_LENGTH:,} characters.")
 
 
-def _id_list() -> "fields.List[str]":
-    return fields.List(fields.Str(validate=_storable), required=True)
+def _id_list(max_ids: int = _MAX_IDS) -> "fields.List[str]":
+    return fields.List(
+        fields.Str(validate=_storable), required=True, validate=validate.Length(max=max_ids)
+    )
+
+
+def _note_field() -> fields.Str:
+    return fields.Str(
+        required=False, allow_none=True, validate=[validate.Length(max=MAX_NOTE_LENGTH), _storable]
+    )
 
 
 def _validate_section_id(value: str) -> None:
@@ -117,7 +134,7 @@ class FavoriteCreateSchema(Schema):
         required=True, validate=[validate.Length(max=_MAX_ITEM_UUID_LENGTH), _storable]
     )
     project_id = fields.Str(required=False, allow_none=True, validate=_storable)
-    note = fields.Str(required=False, allow_none=True, validate=_storable)
+    note = _note_field()
     context = fields.Dict(
         required=False,
         allow_none=True,
@@ -142,7 +159,7 @@ class FavoriteCreateSchema(Schema):
 
 
 class FavoriteUpdateSchema(Schema):
-    note = fields.Str(required=False, allow_none=True, validate=_storable)
+    note = _note_field()
     base_note = fields.Str(
         required=False,
         allow_none=True,
@@ -178,7 +195,7 @@ class FavoriteTagsSetSchema(Schema):
 
 class FavoritesBulkTagsSchema(Schema):
     favorite_ids = _id_list()
-    tag_ids = _id_list()
+    tag_ids = _id_list(_MAX_BULK_TARGETS)
     action = fields.Str(required=True, validate=validate.OneOf(("add", "remove")))
 
 
@@ -216,4 +233,4 @@ class FavoritesBulkMoveSchema(Schema):
 
 class FavoritesBulkCopySchema(Schema):
     favorite_ids = _id_list()
-    project_ids = _id_list()
+    project_ids = _id_list(_MAX_BULK_TARGETS)

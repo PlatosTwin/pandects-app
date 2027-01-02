@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gzip
 import os
+import re
 from collections.abc import Hashable
 from typing import cast
 
@@ -26,6 +27,11 @@ from backend.services.redaction import (
 )
 from backend.core.deps import AgreementsDeps
 from backend.core.responses import public_cached_json
+from backend.schemas.examples import (
+    EXAMPLE_AGREEMENT_UUID,
+    EXAMPLE_SECTION_UUID,
+    EXAMPLE_TAX_SECTION_UUID,
+)
 from backend.schemas.public_api import (
     AgreementArgsPayload,
     AgreementArgsSchema,
@@ -50,6 +56,7 @@ from backend.services.dumps import with_dump_version
 from backend.services.agreements import (
     filter_options,
     listing,
+    pages,
     reads,
     search,
     summaries,
@@ -64,7 +71,31 @@ __all__ = [
 ]
 
 AGREEMENTS_SUMMARY_TTL_SECONDS = int(os.environ.get("AGREEMENTS_SUMMARY_TTL_SECONDS", "60"))
+FILING_YEAR_RE = re.compile(r"[12][0-9]{3}")
 FILTER_OPTIONS_TTL_SECONDS = int(os.environ.get("FILTER_OPTIONS_TTL_SECONDS", "21600"))
+
+
+def _agreement_path_id() -> list[dict[str, object]]:
+    """Text and example for the reference. flask-smorest adds the rest to these dicts."""
+    return [
+        {
+            "in": "path",
+            "name": "agreement_uuid",
+            "description": "UUID of the agreement, from a search or a list.",
+            "example": EXAMPLE_AGREEMENT_UUID,
+        }
+    ]
+
+
+def _section_path_id(example: str) -> list[dict[str, object]]:
+    return [
+        {
+            "in": "path",
+            "name": "section_uuid",
+            "description": "UUID of the section, from a section search or an agreement's section list.",
+            "example": example,
+        }
+    ]
 
 
 def _release_key(_deps: AgreementsDeps, /) -> Hashable:
@@ -171,7 +202,8 @@ def register_agreements_routes(
                 "at least one of its latest sections matches them all; `match_count` counts those "
                 "sections and `matched_sections` previews the first three in document order "
                 "(with `text_query`, each snippet is centered on the match and `matched_terms` "
-                "lists the matched text). Every row includes the full agreement metadata."
+                "lists the matched text). `text_query` searches section bodies, not headings. "
+                "Every row includes the full agreement metadata."
             ),
         )
         @agreement_search_blp.arguments(AgreementSearchArgsSchema, location="query")
@@ -190,7 +222,7 @@ def register_agreements_routes(
             payload = search.search_agreements(deps, ctx=ctx, parsed_args=parsed_args)
             return with_dump_version(payload, args)
 
-    @agreements_blp.route("/<string:agreement_uuid>")
+    @agreements_blp.route("/<string:agreement_uuid>", parameters=_agreement_path_id())
     class AgreementResource(MethodView):
         @agreements_blp.doc(
             operationId="getAgreement",
@@ -219,10 +251,10 @@ def register_agreements_routes(
             except ValueError as exc:
                 abort(400, description=str(exc))
             if payload is None:
-                abort(404)
+                abort(404, description="No agreement has this agreement_uuid.")
             return payload
 
-    @agreements_blp.route("/<string:agreement_uuid>/sections")
+    @agreements_blp.route("/<string:agreement_uuid>/sections", parameters=_agreement_path_id())
     class AgreementSectionsIndexResource(MethodView):
         @agreements_blp.doc(
             operationId="listAgreementSections",
@@ -237,10 +269,10 @@ def register_agreements_routes(
             reject_unsupported_params({}, alternative="For filtered or paginated sections, use /v1/sections?agreement_uuid=<id>.")
             payload = reads.list_agreement_sections(deps, agreement_uuid)
             if payload is None:
-                abort(404)
+                abort(404, description="No agreement has this agreement_uuid.")
             return payload
 
-    @agreements_blp.route("/<string:agreement_uuid>/reader-index")
+    @agreements_blp.route("/<string:agreement_uuid>/reader-index", parameters=_agreement_path_id())
     class AgreementReaderIndexResource(MethodView):
         @agreements_blp.doc(
             operationId="getAgreementReaderIndex",
@@ -279,7 +311,7 @@ def register_agreements_routes(
                 deps, agreement_uuid, include_payload=False, include_xml=False
             )
             if row is None:
-                abort(404)
+                abort(404, description="No reader index exists for this agreement_uuid.")
 
             def _etag(r: dict[str, object]) -> str:
                 return reads.reader_index_etag(
@@ -297,7 +329,7 @@ def register_agreements_routes(
                     deps, agreement_uuid, include_payload=True, include_xml=redact
                 )
                 if row is None:
-                    abort(404)
+                    abort(404, description="No reader index exists for this agreement_uuid.")
                 etag = _etag(row)  # the row may have been rebuilt between the two reads
                 body = reads.reader_index_body(
                     row,
@@ -318,7 +350,7 @@ def register_agreements_routes(
             resp.vary.add("Accept-Encoding")
             return resp
 
-    @sections_blp.route("/<string:section_uuid>")
+    @sections_blp.route("/<string:section_uuid>", parameters=_section_path_id(EXAMPLE_SECTION_UUID))
     class SectionResource(MethodView):
         @sections_blp.doc(
             operationId="getSection",
@@ -335,10 +367,10 @@ def register_agreements_routes(
                 abort(400, description="Invalid section_uuid.")
             payload = reads.get_section(deps, section_uuid)
             if payload is None:
-                abort(404)
+                abort(404, description="No section has this section_uuid.")
             return payload
 
-    @agreements_blp.route("/<string:agreement_uuid>/tax-clauses")
+    @agreements_blp.route("/<string:agreement_uuid>/tax-clauses", parameters=_agreement_path_id())
     class AgreementTaxClausesResource(MethodView):
         @agreements_blp.doc(
             operationId="getAgreementTaxClauses",
@@ -353,9 +385,16 @@ def register_agreements_routes(
             agreement_uuid = agreement_uuid.strip()
             if agreement_uuid == "":
                 abort(400, description="Invalid agreement_uuid.")
-            return {"clauses": tax_clauses_service.tax_clause_rows(deps, agreement_uuid=agreement_uuid)}
+            clauses = tax_clauses_service.tax_clause_rows(deps, agreement_uuid=agreement_uuid)
+            if not clauses and not tax_clauses_service.tax_record_is_served(
+                deps, agreement_uuid=agreement_uuid
+            ):
+                abort(404, description="No agreement has this agreement_uuid.")
+            return {"clauses": clauses}
 
-    @sections_blp.route("/<string:section_uuid>/tax-clauses")
+    @sections_blp.route(
+        "/<string:section_uuid>/tax-clauses", parameters=_section_path_id(EXAMPLE_TAX_SECTION_UUID)
+    )
     class SectionTaxClausesResource(MethodView):
         @sections_blp.doc(
             operationId="getSectionTaxClauses",
@@ -370,7 +409,12 @@ def register_agreements_routes(
             section_uuid = section_uuid.strip()
             if not SECTION_ID_RE.match(section_uuid):
                 abort(400, description="Invalid section_uuid.")
-            return {"clauses": tax_clauses_service.tax_clause_rows(deps, section_uuid=section_uuid)}
+            clauses = tax_clauses_service.tax_clause_rows(deps, section_uuid=section_uuid)
+            if not clauses and not tax_clauses_service.tax_record_is_served(
+                deps, section_uuid=section_uuid
+            ):
+                abort(404, description="No section has this section_uuid.")
+            return {"clauses": clauses}
 
     def get_agreements_index() -> dict[str, object]:
         ctx = deps._current_access_context()
@@ -410,6 +454,27 @@ def register_agreements_routes(
     def get_agreements_summary() -> tuple[Response, int]:
         return _summary_response(agreements_summary_cached(deps))
 
+    def get_agreement_page(agreement_uuid: str) -> tuple[Response, int]:
+        payload = pages.agreement_page(deps, agreement_uuid.strip().lower())
+        if payload is None:
+            abort(404)
+        return public_cached_json(payload, max_age=pages.AGREEMENT_PAGES_TTL_SECONDS), 200
+
+    def get_agreement_pages() -> tuple[Response, int]:
+        reject_unsupported_params(
+            {"year": None}, alternative="For filters and paging, use /v1/agreements."
+        )
+        years = pages.agreement_page_years(deps)
+        payload: dict[str, object] = {"years": years}
+        year = request.args.get("year")
+        if year is not None:
+            if not FILING_YEAR_RE.fullmatch(year):
+                abort(400, description="Invalid year.")
+            if int(year) not in {entry["year"] for entry in years}:
+                abort(404)
+            payload.update(year=int(year), results=pages.agreement_pages_of_year(deps, int(year)))
+        return public_cached_json(payload, max_age=pages.AGREEMENT_PAGES_TTL_SECONDS), 200
+
     def get_filter_options() -> tuple[Response, int]:
         allowed_fields = set(filter_options.FILTER_OPTION_FIELDS)
         requested_fields_raw = [
@@ -444,6 +509,12 @@ def register_agreements_routes(
         )
         return jsonify({"options": options}), 200
 
+    target_app.add_url_rule("/v1/agreement-pages", view_func=get_agreement_pages, methods=["GET"])
+    target_app.add_url_rule(
+        "/v1/agreement-pages/<string:agreement_uuid>",
+        view_func=get_agreement_page,
+        methods=["GET"],
+    )
     target_app.add_url_rule("/v1/agreements-index", view_func=get_agreements_index, methods=["GET"])
     target_app.add_url_rule("/v1/agreements-summary", view_func=get_agreements_summary, methods=["GET"])
     target_app.add_url_rule(

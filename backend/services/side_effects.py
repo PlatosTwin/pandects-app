@@ -77,6 +77,18 @@ def async_task_runner() -> AsyncTaskRunner | None:
     return runner
 
 
+def page_view_runner() -> AsyncTaskRunner | None:
+    """Writes page views, apart from the emails: while the database does not answer,
+    they fill only their own queue."""
+    if not ASYNC_SIDE_EFFECTS_ENABLED:
+        return None
+    runner = cast(AsyncTaskRunner | None, current_app.extensions.get("page_view_runner"))
+    if runner is None:
+        runner = AsyncTaskRunner(app=current_app_object(), max_queue_size=ASYNC_SIDE_EFFECTS_MAX_QUEUE)
+        current_app.extensions["page_view_runner"] = runner
+    return runner
+
+
 def record_request_usage(ctx: AccessContext, response: Response) -> Response:
     """Roll one finished request into the web-session and API-key usage tables."""
     record_web_session_usage(ctx=ctx, response=response, auth_is_mocked=auth_is_mocked)
@@ -102,6 +114,7 @@ def record_request_usage(ctx: AccessContext, response: Response) -> Response:
 __all__ = [
     "ASYNC_SIDE_EFFECTS_ENABLED",
     "async_task_runner",
+    "page_view_runner",
     "record_request_usage",
     "usage_buffer",
 ]

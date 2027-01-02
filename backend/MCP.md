@@ -1,6 +1,6 @@
 # MCP Server
 
-The backend serves an MCP server at `POST /mcp` (JSON-RPC). Every tool is read-only except `submit_feedback`, which stores feedback rows in the auth database. `GET /mcp` answers with a one-event SSE stream that tells the client to retry, and `DELETE /mcp` answers 204. The server is an OAuth protected resource. Every request must send `Authorization: Bearer <access-token>`. Browser sessions and `X-API-Key` do not work on `/mcp`.
+The backend serves an MCP server at `POST /mcp` (JSON-RPC). Every tool is read-only except `submit_feedback`, which stores feedback rows in the auth database. The server also adds each call to the hourly usage counts there. `GET /mcp` answers with a one-event SSE stream that tells the client to retry, and `DELETE /mcp` answers 204. The server is an OAuth protected resource. Every request must send `Authorization: Bearer <access-token>`. Browser sessions and `X-API-Key` do not work on `/mcp`.
 
 Code:
 
@@ -31,8 +31,9 @@ The flow:
 
 1. The client reads the resource metadata, then the authorization server metadata, and registers.
 2. `/authorize` sends a signed-out user to the web app's `/login` page with a `next` link back to `/authorize`.
-3. A signed-in user who has not granted the client the requested scopes goes to `/oauth/consent`. The page records the grant and returns to `/authorize`.
-4. `/authorize` redirects to the client with a code. The client trades the code at `/token` for an access token and a refresh token.
+3. `/authorize` sends a signed-in user who has not accepted the current legal documents to `/login` with `terms=required`. The page shows the terms prompt, then returns to `/authorize`.
+4. A signed-in user who has not granted the client the requested scopes goes to `/oauth/consent`. The page records the grant and returns to `/authorize`. A password reset or an account deletion revokes the grant.
+5. `/authorize` redirects to the client with a code. The client trades the code at `/token` for an access token and a refresh token. A code exchange or a refresh fails with `invalid_grant` when the grant is revoked.
 
 Users sign in to the web app through Zitadel or with email and password (see "Auth" in `backend/ARCHITECTURE.md`). The OAuth server issues tokens for the local Pandects user.
 
@@ -42,7 +43,7 @@ State lives in the auth database: tables `auth_oauth_clients`, `auth_oauth_user_
 
 `authenticate_mcp_request` in `backend/auth/mcp_runtime.py`:
 
-1. It tries each active signing key of the built-in server. The token audience must be `MCP_RESOURCE_URL`. The subject must be a verified Pandects user.
+1. It tries each active signing key of the built-in server. The token audience must be `MCP_RESOURCE_URL`. The subject must be a verified Pandects user. A token that one of these keys signed and that has expired is refused here with 401.
 2. If no key matches, it asks the external identity provider named by `MCP_IDENTITY_PROVIDER` (`oidc` or `zitadel`) to check the token with the `MCP_OIDC_*` settings. The token's issuer and subject must be linked to a verified Pandects user (table `auth_external_subjects`).
 
 A failed check answers 401 with a `WWW-Authenticate: Bearer` challenge that names the resource metadata URL. A server-side configuration error answers 503.

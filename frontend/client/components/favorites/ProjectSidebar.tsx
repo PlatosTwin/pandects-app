@@ -1,4 +1,5 @@
 import { useDroppable } from "@dnd-kit/core";
+import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ChevronDown, Folder, Pencil, Plus, Trash2 } from "lucide-react";
 
@@ -16,9 +17,11 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagSwatch } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { changedLabel, isNameSubmitKey, restoreFocus } from "./helpers";
+import { refreshSavedIfGone } from "./refresh-saved";
+import { restoreFocus } from "@/lib/restore-focus";
+import { changedLabel, isNameSubmitKey, MAX_PROJECT_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isApiError } from "@/lib/api/client";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { type FavoriteProject, type TagColor } from "@/lib/favorites-api";
 
@@ -43,7 +46,7 @@ function ProjectDropButton({
       type="button"
       onClick={() => onSelect(project.id)}
       aria-pressed={active}
-      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+      className={`flex w-full min-w-0 items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm lg:px-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
         active
           ? "bg-primary/10 text-primary"
           : "hover:bg-muted"
@@ -51,7 +54,7 @@ function ProjectDropButton({
     >
       <span className="flex min-w-0 items-center gap-2">
         <TagSwatch color={project.color} className="h-3 w-3 shrink-0" />
-        <span className="truncate font-medium">{project.name}</span>
+        <span title={project.name} className="line-clamp-3 font-medium wrap-anywhere">{project.name}</span>
       </span>
       <Badge variant="muted" className="px-1.5 text-xs tabular-nums">
         {count}
@@ -78,7 +81,8 @@ export function ProjectSidebar({
   onProjectDeleted: (projectId: string, reassignProjectId: string) => void;
 }) {
   const { toast } = useToast();
-  const { createProject, updateProject, removeProject } = useFavorites();
+  const client = useQueryClient();
+  const { createProject, updateProject, removeProject, projectCatalog } = useFavorites();
   const [newName, setNewName] = useState("");
   const [newColor, setNewColor] = useState<TagColor>("blue");
   const [editing, setEditing] = useState<FavoriteProject | null>(null);
@@ -88,10 +92,12 @@ export function ProjectSidebar({
   const stacked = useMediaQuery("(max-width: 1023px)");
   const [expanded, setOpen] = useState<boolean>();
   const open = expanded ?? !stacked;
-  const [pendingDelete, setPendingDelete] = useState<{
-    project: FavoriteProject;
-    target: FavoriteProject;
-  } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  // Another device can remove either project while the dialog is open. The dialog
+  // names the destination that is left, or closes.
+  const deletingProject = projects.find(({ id }) => id === deleting);
+  const destination = projects.find(({ id }) => id !== deleting);
+  const pendingDelete = deletingProject && destination ? { project: deletingProject, target: destination } : null;
 
   const allProjects = useRef<HTMLButtonElement>(null);
 
@@ -118,6 +124,8 @@ export function ProjectSidebar({
       setNewName("");
       setNewColor("blue");
     } catch (error) {
+      // The project can exist although its answer was lost. Show it before a second try.
+      if (isApiError(error) && error.isNetworkError) void projectCatalog.refetch();
       toast({ title: "Couldn't create project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
@@ -134,6 +142,7 @@ export function ProjectSidebar({
       await updateProject(editing.id, patch);
       cancelEdit();
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't update project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
@@ -141,8 +150,7 @@ export function ProjectSidebar({
   };
 
   const requestDelete = (project: FavoriteProject) => {
-    const target = projects.find((candidate) => candidate.id !== project.id);
-    if (!target) {
+    if (projects.length < 2) {
       toast({
         title: "Create another project first",
         description:
@@ -151,7 +159,7 @@ export function ProjectSidebar({
       });
       return;
     }
-    setPendingDelete({ project, target });
+    setDeleting(project.id);
   };
 
   const handleConfirmDelete = async () => {
@@ -164,8 +172,9 @@ export function ProjectSidebar({
       if (activeProjectId === project.id) {
         onSelectProject(result.reassigned_to_project_id);
       }
-      setPendingDelete(null);
+      setDeleting(null);
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't delete project", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusy(false);
@@ -173,7 +182,7 @@ export function ProjectSidebar({
   };
 
   return (
-    <aside className="min-w-0 self-start border-b border-border bg-muted/50 p-3">
+    <aside className="min-w-0 self-start border-b border-border bg-muted/50 p-3 lg:bg-transparent lg:px-0">
       <Collapsible open={open} onOpenChange={setOpen}>
         <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-1.5 text-base font-semibold tracking-tight text-foreground">
@@ -207,7 +216,7 @@ export function ProjectSidebar({
               ref={allProjects}
               onClick={() => onSelectProject(null)}
               aria-pressed={activeProjectId === null}
-              className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
+              className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-2 text-left text-sm lg:px-2 transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
                 activeProjectId === null
                   ? "bg-primary/10 text-primary"
                   : "hover:bg-muted"
@@ -225,6 +234,7 @@ export function ProjectSidebar({
                     <Input
                       aria-label={`Project name for ${project.name}`}
                       value={draftName}
+                      maxLength={MAX_PROJECT_NAME_LENGTH}
                       onChange={(e) => setDraftName(e.target.value)}
                       onKeyDown={(e) => {
                         if (isNameSubmitKey(e) && !busy) {
@@ -232,7 +242,7 @@ export function ProjectSidebar({
                           void handleSave();
                         }
                       }}
-                      className="h-11 text-sm sm:h-8"
+                      className="h-11 sm:h-8"
                       autoFocus
                     />
                     <div className="flex flex-wrap gap-1.5">
@@ -264,7 +274,7 @@ export function ProjectSidebar({
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 lg:gap-0">
                     <ProjectDropButton
                       project={project}
                       active={activeProjectId === project.id}
@@ -311,6 +321,7 @@ export function ProjectSidebar({
             <Input
               aria-label="New project name"
               value={newName}
+              maxLength={MAX_PROJECT_NAME_LENGTH}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
                 if (isNameSubmitKey(e) && !busy) {
@@ -319,7 +330,7 @@ export function ProjectSidebar({
                 }
               }}
               placeholder="Project name"
-              className="h-11 text-sm sm:h-8"
+              className="h-11 sm:h-8"
             />
             <div className="flex flex-wrap gap-1.5 sm:justify-between sm:gap-0">
               <ColorPicker value={newColor} onChange={setNewColor} />
@@ -340,7 +351,7 @@ export function ProjectSidebar({
       <ConfirmDeleteDialog
         open={pendingDelete !== null}
         onOpenChange={(nextOpen) => {
-          if (!nextOpen && !busy) setPendingDelete(null);
+          if (!nextOpen && !busy) setDeleting(null);
         }}
         title="Delete project?"
         description={

@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Pencil, Trash2 } from "lucide-react";
 
@@ -15,7 +16,9 @@ import { ConfirmDeleteDialog } from "@/components/favorites/ConfirmDeleteDialog"
 import { TagPill } from "@/components/favorites/TagPill";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { CatalogStatus } from "./CatalogStatus";
-import { changedLabel, isNameSubmitKey, restoreFocus } from "./helpers";
+import { refreshSavedIfGone } from "./refresh-saved";
+import { restoreFocus } from "@/lib/restore-focus";
+import { changedLabel, isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { useToast } from "@/hooks/use-toast";
 import { errorMessage } from "@/lib/api/client";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
@@ -28,6 +31,7 @@ export function TagsManager({
   onTagDeleted: (tagId: string) => void;
 }) {
   const { toast } = useToast();
+  const client = useQueryClient();
   const { tags, tagCatalog, ensureTagsLoaded, updateTag, removeTag } = useFavorites();
   const [open, setOpen] = useState(false);
   const [editingTag, setEditingTag] = useState<FavoriteTag | null>(null);
@@ -68,6 +72,7 @@ export function TagsManager({
       onTagUpdated(updated);
       cancelEdit();
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't update tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusyId(null);
@@ -84,6 +89,7 @@ export function TagsManager({
       if (editingTag?.id === tag.id) cancelEdit();
       setTagPendingDelete(null);
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({ title: "Couldn't delete tag", description: errorMessage(error, "Please try again."), variant: "destructive" });
     } finally {
       setBusyId(null);
@@ -125,7 +131,7 @@ export function TagsManager({
         <div className="p-3">
           <CatalogStatus name="tags" empty="No tags yet." />
           {tags.length > 0 && (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {tags.map((tag) => {
                 const editing = editingTag?.id === tag.id;
                 const busy = busyId === tag.id;
@@ -139,6 +145,7 @@ export function TagsManager({
                         <Input
                           aria-label={`Tag name for ${tag.name}`}
                           value={draftName}
+                          maxLength={MAX_TAG_NAME_LENGTH}
                           onChange={(e) => setDraftName(e.target.value)}
                           onKeyDown={(e) => {
                             if (isNameSubmitKey(e) && !busy) {
@@ -146,7 +153,7 @@ export function TagsManager({
                               void handleSave();
                             }
                           }}
-                          className="h-11 text-sm sm:h-8"
+                          className="h-11 sm:h-8"
                           autoFocus
                         />
                         <div className="flex flex-wrap gap-1.5">

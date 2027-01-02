@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Tag as TagIcon, Trash2 } from "lucide-react";
 
@@ -14,7 +15,8 @@ import { errorMessage } from "@/lib/api/client";
 import { useFavorites } from "@/contexts/FavoritesContext";
 import { type FavoriteTag, type TagColor } from "@/lib/favorites-api";
 import { CatalogStatus } from "./CatalogStatus";
-import { isNameSubmitKey } from "./helpers";
+import { refreshSavedIfGone } from "./refresh-saved";
+import { isNameSubmitKey, MAX_TAG_NAME_LENGTH } from "./helpers";
 import { ColorPicker } from "./ColorPicker";
 import { ConfirmDeleteDialog } from "./ConfirmDeleteDialog";
 import { TagPill } from "./TagPill";
@@ -26,6 +28,8 @@ interface TagEditorProps {
   onCreatingChange?: (creating: boolean) => void;
   showSelectedTags?: boolean;
   triggerLabel?: string;
+  /** Tells assistive technology which row the button belongs to. */
+  itemName?: string;
   helperText?: string;
 }
 
@@ -36,9 +40,11 @@ export function TagEditor({
   onCreatingChange,
   showSelectedTags = true,
   triggerLabel,
+  itemName,
   helperText = "Select a tag to attach it now.",
 }: TagEditorProps) {
   const { toast } = useToast();
+  const client = useQueryClient();
   const { tags, ensureTagsLoaded, createTag, removeTag } = useFavorites();
   const [open, setOpen] = useState(false);
   const [newName, setNewName] = useState("");
@@ -58,6 +64,8 @@ export function TagEditor({
     () => tags.filter((t) => selectedTagIds.includes(t.id)),
     [tags, selectedTagIds],
   );
+
+  const label = triggerLabel ?? (selectedTags.length === 0 ? "Add tag" : "Edit tags");
 
   const handleCreate = async () => {
     const name = newName.trim();
@@ -90,6 +98,7 @@ export function TagEditor({
       onTagDeleted(tag.id);
       setTagPendingDelete(null);
     } catch (error) {
+      refreshSavedIfGone(client, error);
       toast({
         title: "Couldn't delete tag",
         description: errorMessage(error, "Please try again."),
@@ -120,10 +129,10 @@ export function TagEditor({
             variant="outline"
             size="sm"
             className="h-11 gap-1 px-3 text-xs sm:h-6 sm:px-2"
+            aria-label={itemName && `${label} for ${itemName}`}
           >
             <TagIcon className="h-3 w-3" aria-hidden="true" />
-            {triggerLabel ??
-              (selectedTags.length === 0 ? "Add tag" : "Edit tags")}
+            {label}
           </Button>
         </PopoverTrigger>
         <PopoverContent
@@ -182,6 +191,7 @@ export function TagEditor({
               aria-label="New tag name"
               placeholder="Tag name"
               value={newName}
+              maxLength={MAX_TAG_NAME_LENGTH}
               onChange={(e) => setNewName(e.target.value)}
               onKeyDown={(e) => {
                 if (isNameSubmitKey(e)) {
@@ -189,7 +199,7 @@ export function TagEditor({
                   if (!creating) void handleCreate();
                 }
               }}
-              className="h-11 text-sm sm:h-8"
+              className="h-11 sm:h-8"
             />
             <div className="flex flex-wrap items-center gap-1.5">
               <ColorPicker

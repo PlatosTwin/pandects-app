@@ -4,7 +4,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
-<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; Analyses</h1>
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; analyses</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">
 <span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Each agreement counts separately. When several cover one deal, its reported value can appear more than once.</span>
 </div>
@@ -14,15 +14,15 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="space-y-6">
 <div data-mock="tabs">
 <div data-mock="tabs-list">
-<span data-mock="tabs-trigger" data-value="ownership">Ownership Structure</span>
-<span data-mock="tabs-trigger" data-value="industry">Industry Dynamics</span>
+<span data-mock="tabs-trigger" data-value="ownership">Ownership structure</span>
+<span data-mock="tabs-trigger" data-value="industry">Industry dynamics</span>
 </div>
 <div data-mock="tabs-content" data-value="ownership" class="mt-4">
 <div class="space-y-8">
 <section aria-labelledby="_r_0_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_0_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Target Mix Over Time</h2>
+<h2 id="_r_0_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. private target mix over time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Share of agreements by target type and filing year.</span>
 </div>
@@ -30,7 +30,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Public vs. private target mix metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Public vs. private target mix metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
@@ -110,7 +110,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </details>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. Private Target Mix Over Time chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. private target mix over time chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -126,7 +126,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_1_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_1_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Deal Size</h2>
+<h2 id="_r_1_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. private deal size</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">The line shows the median positive price by filing year. Shading covers the 25th to 75th percentiles.</span>
 </div>
@@ -171,7 +171,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </details>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. Private Deal Size chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. private deal size chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -187,7 +187,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_2_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_2_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Type by Buyer Type</h2>
+<h2 id="_r_2_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target type by buyer type</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Agreement count or median positive price by target and buyer type.</span>
 </div>
@@ -195,7 +195,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Target type by buyer type metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Target type by buyer type metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Median value</button>
 </div>
@@ -251,7 +251,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </table>
 </div>
 </div>
-<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</div>
+<div class="mt-4 text-xs text-muted-foreground">
+<div class="space-y-2">
+<p>
+<a class="underline underline-offset-2 hover:text-foreground" href="/sources-methods#overview" data-discover="true">DMA Corpus through 2020 → EDGAR from 2021</a>
+</p>
+<p>Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</p>
+</div>
+</div>
 </section>
 </div>
 </div>
@@ -260,7 +267,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_c_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
+<h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry composition over time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Share of agreements by target industry and filing year.</span>
 </div>
@@ -268,7 +275,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Industry composition metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Industry composition metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
@@ -361,7 +368,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </details>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Industry Composition Over Time chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Industry composition over time chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -377,7 +384,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_d_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Industry by Acquirer Industry</h2>
+<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target industry by acquirer industry</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">The top five target industries and top five acquirer industries are ranked separately by agreement count across all years.</span>
 </div>
@@ -385,7 +392,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Industry pairing metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Industry pairing metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
@@ -509,11 +516,16 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </table>
 </div>
 </div>
+<div class="mt-4 text-xs text-muted-foreground">
+<p>
+<a class="underline underline-offset-2 hover:text-foreground" href="/sources-methods#overview" data-discover="true">DMA Corpus through 2020 → EDGAR from 2021</a>
+</p>
+</div>
 </section>
 <section aria-labelledby="_r_e_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>
+<h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector concentration trend</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Annual share of agreements in the five largest target industries across all years.</span>
 </div>
@@ -521,7 +533,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Sector concentration metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Sector concentration metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
@@ -563,7 +575,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </details>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Sector Concentration Trend chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Sector concentration trend chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -590,7 +602,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 "<div class="app-frame flex-1 py-6 sm:py-9 lg:py-11">
 <header class="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
 <div class="min-w-0">
-<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; Analyses</h1>
+<h1 class="text-[clamp(1.75rem,1.25rem+1.6vw,2.5rem)] font-[560] leading-[1.15] tracking-[-0.045em] text-foreground">Trends &amp; analyses</h1>
 <div class="mt-2.5 text-sm leading-relaxed tracking-[-0.01em] text-muted-foreground sm:text-base">
 <span class="prose-copy">Compare public and private targets, buyer types, and industry pairings in SEC-filed M&amp;A agreements. Each agreement counts separately. When several cover one deal, its reported value can appear more than once.</span>
 </div>
@@ -600,15 +612,15 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="space-y-6">
 <div data-mock="tabs">
 <div data-mock="tabs-list">
-<span data-mock="tabs-trigger" data-value="ownership">Ownership Structure</span>
-<span data-mock="tabs-trigger" data-value="industry">Industry Dynamics</span>
+<span data-mock="tabs-trigger" data-value="ownership">Ownership structure</span>
+<span data-mock="tabs-trigger" data-value="industry">Industry dynamics</span>
 </div>
 <div data-mock="tabs-content" data-value="ownership" class="mt-4">
 <div class="space-y-8">
 <section aria-labelledby="_r_0_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_0_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Target Mix Over Time</h2>
+<h2 id="_r_0_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. private target mix over time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Share of reported value by target type and filing year.</span>
 </div>
@@ -616,7 +628,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Public vs. private target mix metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Public vs. private target mix metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
@@ -696,7 +708,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </details>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. Private Target Mix Over Time chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. private target mix over time chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -712,7 +724,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_1_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_1_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. Private Deal Size</h2>
+<h2 id="_r_1_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Public vs. private deal size</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">The line shows the median positive price by filing year. Shading covers the 25th to 75th percentiles.</span>
 </div>
@@ -757,7 +769,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </details>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. Private Deal Size chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Public vs. private deal size chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -773,7 +785,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_2_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_2_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Type by Buyer Type</h2>
+<h2 id="_r_2_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target type by buyer type</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Agreement count or median positive price by target and buyer type.</span>
 </div>
@@ -781,7 +793,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Target type by buyer type metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Target type by buyer type metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Median value</button>
 </div>
@@ -837,7 +849,14 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </table>
 </div>
 </div>
-<div class="mt-4 text-xs text-muted-foreground">Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</div>
+<div class="mt-4 text-xs text-muted-foreground">
+<div class="space-y-2">
+<p>
+<a class="underline underline-offset-2 hover:text-foreground" href="/sources-methods#overview" data-discover="true">DMA Corpus through 2020 → EDGAR from 2021</a>
+</p>
+<p>Private targets include PE-controlled companies. Private equity buyers include sponsors, their funds, and their acquisition vehicles. A portfolio company buying in its own name counts under its own company type.</p>
+</div>
+</div>
 </section>
 </div>
 </div>
@@ -846,7 +865,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_c_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry Composition Over Time</h2>
+<h2 id="_r_c_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Industry composition over time</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Share of reported value by target industry and filing year.</span>
 </div>
@@ -854,7 +873,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Industry composition metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Industry composition metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
@@ -947,7 +966,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </details>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Industry Composition Over Time chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Industry composition over time chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>
@@ -963,7 +982,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <section aria-labelledby="_r_d_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target Industry by Acquirer Industry</h2>
+<h2 id="_r_d_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Target industry by acquirer industry</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">The top five target industries and top five acquirer industries are ranked separately by total transaction value across all years.</span>
 </div>
@@ -971,7 +990,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Heatmap metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Industry pairing metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Industry pairing metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
@@ -1095,11 +1114,16 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </table>
 </div>
 </div>
+<div class="mt-4 text-xs text-muted-foreground">
+<p>
+<a class="underline underline-offset-2 hover:text-foreground" href="/sources-methods#overview" data-discover="true">DMA Corpus through 2020 → EDGAR from 2021</a>
+</p>
+</div>
 </section>
 <section aria-labelledby="_r_e_" class="chart-panel">
 <div class="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-6">
 <div class="min-w-0">
-<h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector Concentration Trend</h2>
+<h2 id="_r_e_" class="text-xl font-[580] leading-tight tracking-[-0.035em]">Sector concentration trend</h2>
 <div class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
 <span class="prose-copy">Annual share of reported value in the five largest target industries across all years.</span>
 </div>
@@ -1107,7 +1131,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 <div class="flex max-w-full flex-wrap items-center gap-2 md:shrink-0 md:justify-end">
 <div class="flex max-w-full flex-wrap items-center gap-x-3 gap-y-1">
 <p class="text-xs font-medium uppercase tracking-wider text-muted-foreground">Metric</p>
-<div dir="ltr" role="radiogroup" aria-label="Sector concentration metric" class="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
+<div dir="ltr" role="radiogroup" aria-label="Sector concentration metric" class="inline-flex max-w-full flex-wrap items-center gap-0.5 overflow-x-auto rounded-lg border border-border bg-muted/50 p-0.5" tabindex="0" style="outline: medium;">
 <button type="button" data-state="off" role="radio" aria-checked="false" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Agreements</button>
 <button type="button" data-state="on" role="radio" aria-checked="true" class="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-md font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-raised h-8 px-3 text-sm" tabindex="-1" data-radix-collection-item="">Value</button>
 </div>
@@ -1149,7 +1173,7 @@ exports[`TrendsAnalyses markup > renders the same markup in the default and the 
 </details>
 </div>
 <div class="mt-3 sm:hidden">
-<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Sector Concentration Trend chart">
+<button class="inline-flex items-center justify-center gap-2 whitespace-nowrap text-sm font-medium ring-offset-background transition-colors duration-150 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98] [&amp;_svg]:pointer-events-none [&amp;_svg]:size-4 [&amp;_svg]:shrink-0 print:hidden border border-input bg-background shadow-raised hover:bg-accent/60 hover:text-accent-foreground h-9 rounded-lg px-3" type="button" aria-label="Expand Sector concentration trend chart">
 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-maximize-2" aria-hidden="true">
 <path d="M15 3h6v6">
 </path>

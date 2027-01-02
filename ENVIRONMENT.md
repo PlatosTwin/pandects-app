@@ -29,7 +29,7 @@ The backend loads `backend/.env` when it starts.
 | `EXPOSE_SWAGGER_UI` | `1` or `0` forces Swagger UI on or off. | on locally, off on Fly | no | public |
 | `PUBLIC_API_BASE_URL` | Base URL of this API, used in links and as the MCP base URL fallback. | none | no | public |
 | `PUBLIC_FRONTEND_BASE_URL` | Base URL of the web app, used in redirects, emails and the links in MCP results. | none | no | public |
-| `CORS_ORIGINS` | Comma-separated extra CORS origins. `*` is rejected. The production origins stay allowed. | built-in list | no | public |
+| `CORS_ORIGINS` | Comma-separated extra CORS origins. `*` is rejected. The production origins stay allowed. Local origins are allowed by default, except on Fly. | built-in list | no | public |
 | `MAX_CONTENT_LENGTH_BYTES` | Largest request body. | `1048576` (1 MiB) | no | public |
 | `FLASK_DEBUG` | `1`, `true` or `yes` runs `python -m backend.app` in debug mode. | off | no | public |
 | `AUTH_MODE` | `mock` uses the mock auth store, only when the app runs in debug mode. | unset | no | public |
@@ -68,7 +68,6 @@ All values are seconds unless the name says otherwise.
 | `MCP_CHANGELOG_FETCH` | `0` turns off that fetch. The tests set `0`. | `1` |
 | `SEARCH_COUNT_CACHE_TTL_SECONDS` | Exact search-count cache. | `120` |
 | `SEARCH_COUNT_CACHE_MAX_KEYS` | Size limit of that cache. | `10000` |
-| `SEARCH_EXPLAIN_ESTIMATE_ENABLED` | `0` turns off planner-based count estimates. | `1` |
 | `FULLTEXT_SEARCH_SLOTS` | Number of text searches that can run at the same time on the server. The production database's memory is sized for 1 (`db/fly.toml`). | `1` |
 | `FULLTEXT_SLOT_WAIT_SECONDS` | How long a text search waits for a free slot. | `8` |
 | `RATE_LIMIT_MAX_KEYS` | Size limit of the rate-limit state. | `50000` |
@@ -134,8 +133,8 @@ See `backend/MCP.md` for how these fit together. Website sign-in through Zitadel
 | `AUTH_ZITADEL_REDIRECT_URI` | Website sign-in callback. | `{PUBLIC_FRONTEND_BASE_URL}/auth/zitadel/callback` | no | maintainer |
 | `AUTH_ZITADEL_GOOGLE_IDP_HINT` | Sends "Continue with Google" straight to the Google IdP in Zitadel. | none | no | maintainer |
 | `AUTH_ZITADEL_GOOGLE_IDP_ID` | Google IdP id. | `AUTH_ZITADEL_GOOGLE_IDP_HINT` | no | maintainer |
-| `AUTH_ZITADEL_API_TOKEN` | Static Zitadel API token. | none | yes | maintainer |
-| `AUTH_ZITADEL_API_CLIENT_ID`, `AUTH_ZITADEL_API_KEY_ID`, `AUTH_ZITADEL_API_PRIVATE_KEY` | Service-app key that mints the Zitadel API token. | none | private key: yes | maintainer |
+| `AUTH_ZITADEL_API_TOKEN` | Static Zitadel API token. Its service account needs the same rights as the key below. | none | yes | maintainer |
+| `AUTH_ZITADEL_API_CLIENT_ID`, `AUTH_ZITADEL_API_KEY_ID`, `AUTH_ZITADEL_API_PRIVATE_KEY` | Service-app key that mints the Zitadel API token. The service account must create, change and delete users in the organization that holds them, and check passwords (`user.write`, `user.delete`, `session.write`). One role may not give all of these: `IAM_LOGIN_CLIENT` cannot delete users, so add `IAM_USER_MANAGER` or `ORG_USER_MANAGER` to it, not in its place. Sign-up for an unverified account, the emailed link on another device and account deletion delete Zitadel users. A refusal is logged as `zitadel_user_delete_refused`. | none | private key: yes | maintainer |
 | `AUTH_ZITADEL_DEFAULT_ROLE_KEYS` | Comma-separated roles given to new users. | none | no | maintainer |
 | `AUTH_ZITADEL_PROJECT_ID` | Zitadel project id. Some Zitadel routes answer 503 without it. | none | no | maintainer |
 | `AUTH_ZITADEL_NOTIFICATION_SIGNING_KEY` | Checks the `Zitadel-Signature` header on the email webhook. | none | yes | maintainer |
@@ -145,6 +144,7 @@ See `backend/MCP.md` for how these fit together. Website sign-in through Zitadel
 | `ADMIN_NOTIFICATION_EMAIL` | Recipient of sign-up and issue-report emails. | an address in code | no | maintainer |
 | `TURNSTILE_ENABLED` | Cloudflare Turnstile check. `1` turns it on and `0` turns it off everywhere. When unset, it is off locally; on Fly it is on when both keys are set, and the guarded endpoints answer 503 when a key is missing. | off locally, required on Fly | no | maintainer |
 | `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | Turnstile keys. | none | secret key: yes | maintainer |
+| `LEAKED_PASSWORD_CHECK_ENABLED` | Refuses a new password that Have I Been Pwned lists as leaked. Sends the first five characters of the password's SHA-1 hash to `api.pwnedpasswords.com`. `1` turns it on and `0` turns it off everywhere. | on on Fly, off elsewhere | no | maintainer |
 | `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 read access for the dump list and manifests. | none | yes | maintainer |
 
 ### Test switches

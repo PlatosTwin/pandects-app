@@ -3,13 +3,14 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildSeoPage, injectSeoDocument } from "../shared/seo-helpers.mjs";
 import { PRERENDER_ROUTES } from "../shared/route-manifest.mjs";
+import { withDataset } from "./dataset-markup.mjs";
 import { PUBLIC_ORIGIN } from "./public-origin.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const prerenderBundlePath = path.resolve(__dirname, "../dist/prerender/prerender.mjs");
-const { renderPage } = await import(pathToFileURL(prerenderBundlePath).href);
+const { renderAgreementShell, renderPage } = await import(pathToFileURL(prerenderBundlePath).href);
 
 const spaDir = path.resolve(__dirname, "../dist/spa");
 const indexHtmlPath = path.join(spaDir, "index.html");
@@ -20,6 +21,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(spaDir, ".vite/manifest.js
 // split introductions. Only the homepage also preloads its JavaScript.
 const styledPages = {
   "/": "Landing",
+  "/agreements": "AgreementYear",
   "/bulk-data": "BulkData",
   "/feedback": "Feedback",
   "/support": "Support",
@@ -37,7 +39,7 @@ function pageTemplate(pathname) {
     for (const dependency of chunk.imports ?? []) visit(dependency);
     for (const file of chunk.css ?? []) styles.add(file);
   }
-  visit(`client/pages/${page}.tsx`);
+  visit(page.includes("/") ? page : `client/pages/${page}.tsx`);
   // The example agreement is prerendered but its script loads later, so only
   // its styles belong in the first paint.
   if (pathname === "/") {
@@ -58,8 +60,24 @@ fs.mkdirSync(outDir, { recursive: true });
 for (const route of PRERENDER_ROUTES) {
   const rendered = renderPage(route.pathname);
   const template = pageTemplate(route.pathname);
-  const html = injectSeoDocument(injectRootHtml(template, rendered), buildSeoPage(route.pathname, "", PUBLIC_ORIGIN));
+  let seo = buildSeoPage(route.pathname, "", PUBLIC_ORIGIN);
+  // The page links to the example file, so the two cannot name different ones.
+  if (route.pathname === "/bulk-data") {
+    const example = rendered.match(/href="(\/sample\/[^"]+\.csv)"/)?.[1];
+    if (!example) throw new Error("No /sample/*.csv link on /bulk-data.");
+    seo = withDataset(seo, example);
+  }
+  const html = injectSeoDocument(injectRootHtml(template, rendered), seo);
   fs.writeFileSync(path.join(outDir, route.prerenderFilename), html, "utf-8");
+}
+
+// nginx fills the slot and the head (nginx/pages.ts).
+for (const [file, pathname] of [["agreement", "/agreements/x"], ["agreement-year", "/agreements/year/x"]]) {
+  fs.writeFileSync(
+    path.join(outDir, `${file}.html`),
+    injectRootHtml(pageTemplate("/agreements"), renderAgreementShell(pathname)),
+    "utf-8",
+  );
 }
 
 // SSR renders may schedule timers (e.g. React Query GC, retry backoff) that

@@ -12,7 +12,10 @@ import hashlib
 import json
 import os
 from collections.abc import Mapping
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
+
+from sqlalchemy import func, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from backend.core.caching import TtlStore, unverified_dump_request
 from backend.core.deps import ToIntProtocol
@@ -62,6 +65,28 @@ def exact_query_count(query: object, to_int: ToIntProtocol) -> int:
     return to_int(cast(_StatementQuery, query).order_by(None).count())
 
 
+class DistinctCount:
+    """Counts the distinct values of one column, in the form the count helpers take.
+
+    MariaDB runs ``COUNT(DISTINCT column)`` in memory. ``COUNT(*)`` over a
+    ``SELECT DISTINCT`` first writes every value to a temporary table, which took
+    more than twice as long for a few hundred thousand IDs.
+    """
+
+    def __init__(self, query: Any, column: Any) -> None:
+        self._query = query
+        self._column = column
+
+    def execution_options(self, **options: object) -> DistinctCount:
+        return DistinctCount(self._query.execution_options(**options), self._column)
+
+    def order_by(self, *_clauses: object) -> DistinctCount:
+        return self
+
+    def count(self) -> object:
+        return self._query.with_entities(func.count(self._column.distinct())).scalar()
+
+
 def build_search_count_cache_key(scope: str, parsed_args: Mapping[str, object]) -> str:
     """Derive a stable cache key from a search's filter signature.
 
@@ -88,6 +113,12 @@ def known_exact_count(cache_key: str) -> int | None:
     return search_count_store.get(f"{current_dump_version_token()}|{cache_key}")
 
 
+def remember_exact_count(cache_key: str, total: int) -> None:
+    """Keep an exact total that a page query already returned."""
+    if not unverified_dump_request():
+        search_count_store.set(f"{current_dump_version_token()}|{cache_key}", total)
+
+
 def cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
     """Exact `COUNT(*)` for a search query, memoized per filter signature and dump.
 
@@ -108,12 +139,38 @@ def cached_exact_query_count(query: object, *, cache_key: str | None) -> int:
     return value
 
 
+def estimated_latest_sections_search_table_rows(db: Any) -> int | None:
+    """Read MariaDB's table estimate for the unfiltered search corpus."""
+    if db.session.get_bind().dialect.name == "sqlite":
+        return None
+    try:
+        row = (
+            db.session.execute(
+                text(
+                    """
+                    SELECT TABLE_ROWS
+                    FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME = 'latest_sections_search'
+                    """
+                )
+            )
+            .mappings()
+            .first()
+        )
+    except SQLAlchemyError:
+        return None
+    return None if row is None else to_int(row.get("TABLE_ROWS"))
+
+
 __all__ = [
     "SEARCH_COUNT_CACHE_MAX_KEYS",
     "SEARCH_COUNT_CACHE_TTL_SECONDS",
     "exact_query_count",
     "build_search_count_cache_key",
     "cached_exact_query_count",
+    "estimated_latest_sections_search_table_rows",
     "known_exact_count",
+    "remember_exact_count",
     "search_count_store",
 ]

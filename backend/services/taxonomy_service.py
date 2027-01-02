@@ -12,14 +12,16 @@ setting the taxonomy routes use for ``Cache-Control``).
 
 from __future__ import annotations
 
+import logging
 import threading
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from typing import Any, Literal, TypeVar, cast
 
-from sqlalchemy import Select, and_, distinct, func, select, tuple_, union_all
+from sqlalchemy import Column, MetaData, Select, String, Table, and_, distinct, func, select, tuple_, union_all
+from sqlalchemy.exc import SQLAlchemyError
 
-from backend.core.caching import TtlStore, request_cached, unverified_dump_request
+from backend.core.caching import TtlStore, request_cached, ttl_cached, unverified_dump_request
 from backend.extensions import db
 from backend.services.filtering import (
     agreement_is_public_eligible_expr,
@@ -27,6 +29,7 @@ from backend.services.filtering import (
     join_indexed_label_sections,
 )
 from backend.models.main_db import (
+    MAIN_SCHEMA_TOKEN,
     TAXONOMY_TTL_SECONDS,
     XML,
     Agreements,
@@ -41,26 +44,118 @@ from backend.models.main_db import (
     TaxonomyL1,
     TaxonomyL2,
     TaxonomyL3,
+    agreement_latest_xml_join_condition,
     clause_section_join_condition,
     database_cache_scope,
     xml_latest_ok_filter,
 )
+
+logger = logging.getLogger(__name__)
 
 TaxonomyKind = Literal["clauses", "tax_clauses"]
 
 # The branch of the tax taxonomy that holds the tax representations.
 _TAX_REPRESENTATIONS_ID = "tax.nav.reps"
 
+def _labeled_agreements_key(kind: TaxonomyKind, /) -> tuple[str, ...]:
+    return (*database_cache_scope(), kind)
+
+
+@ttl_cached(3600, key=_labeled_agreements_key, max_keys=4, require_dump=True)
+def labeled_agreement_uuids(kind: TaxonomyKind, /) -> frozenset[str]:
+    """The served agreements that a filter on this taxonomy can return.
+
+    The two taxonomies differ by the labeled agreements that have no tax clause.
+    """
+    # GROUP BY reads one index entry per agreement. EXISTS would read all 900,000 labels.
+    if kind == "tax_clauses":
+        labeled = (
+            db.session.query(Clauses.agreement_uuid, Clauses.xml_version)
+            .filter(Clauses.module == "tax")
+            .group_by(Clauses.agreement_uuid, Clauses.xml_version)
+            .subquery()
+        )
+        matches = and_(labeled.c.agreement_uuid == Agreements.agreement_uuid, labeled.c.xml_version == XML.version)
+    else:
+        labels = LatestSectionsSearchStandardId
+        labeled = db.session.query(labels.agreement_uuid).group_by(labels.agreement_uuid).subquery()
+        matches = labeled.c.agreement_uuid == Agreements.agreement_uuid
+    rows = (
+        db.session.query(Agreements.agreement_uuid)
+        .join(XML, agreement_latest_xml_join_condition())
+        .join(labeled, matches)
+        .filter(agreement_is_public_eligible_expr(cast(Any, Agreements)))
+        .all()
+    )
+    return frozenset(cast(str, agreement_uuid) for (agreement_uuid,) in rows)
+
+
 TAXONOMY_COVERAGE_NOTE = (
     "Taxonomy labels cover part of the agreements. A taxonomy filter returns only labeled "
     "agreements, so a missing result does not mean that the clause is absent."
 )
-
-# ``interpretation.notes`` of a search that filters by ``standard_id`` (REST and MCP).
-TAXONOMY_FILTER_NOTES = (
-    "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts.",
-    TAXONOMY_COVERAGE_NOTE,
+TAXONOMY_PROXY_NOTE = (
+    "Taxonomy filters reflect clause-family assignments and may act as proxies for broader legal concepts."
 )
+
+
+def taxonomy_total_note(kind: TaxonomyKind = "clauses") -> str:
+    """The coverage note of a search whose total counts sections or tax clauses."""
+    labels, records = ("tax clause", "tax clauses") if kind == "tax_clauses" else ("clause-family", "sections")
+    note = (
+        f"{TAXONOMY_COVERAGE_NOTE} Over all years and deals, {len(labeled_agreement_uuids(kind)):,} searchable "
+        f"agreements have {labels} labels. total_count counts {records}, not agreements, so do not divide "
+        "it by that number."
+    )
+    if kind == "tax_clauses":
+        # No search counts the agreements of a tax label.
+        note += (
+            " To say how often a tax clause appears, read every page, count the different agreement_uuid values, "
+            "and divide by that number. With other filters, divide by the labeled_agreement_count of "
+            "search_agreements with the same filters and any standard_id."
+        )
+    return note
+
+
+_SECTION_LABELS = Table(
+    "section_taxonomy_labels",
+    MetaData(),
+    Column("section_uuid", String),
+    Column("concept_id", String),
+    Column("quote", String),
+    Column("superseded_by", String),
+    schema=MAIN_SCHEMA_TOKEN,
+)
+
+
+def label_quotes(section_uuids: Collection[str], standard_ids: Collection[str]) -> dict[str, list[str]]:
+    """The words of each section that its labels rest on, for the labels in ``standard_ids``.
+
+    The words only place an excerpt, so a failed or slow read gives no words and does not raise.
+    """
+    if not section_uuids or not standard_ids:
+        return {}
+    labels = _SECTION_LABELS.c
+    query = (
+        select(labels.section_uuid, labels.quote)
+        .where(
+            labels.section_uuid.in_(section_uuids),
+            labels.concept_id.in_(standard_ids),
+            labels.superseded_by.is_(None),
+            labels.quote.is_not(None),
+        )
+    )
+    quotes: dict[str, list[str]] = defaultdict(list)
+    try:
+        for section_uuid, quote in db.session.execute(query, execution_options={"max_statement_time": 2.0}):
+            quotes[section_uuid].append(quote)
+    except SQLAlchemyError:
+        # The failed statement leaves the session unusable, and the search still needs it.
+        db.session.rollback()
+        logger.warning("label_quotes_failed", exc_info=True)
+        return {}
+    return dict(quotes)
+
 
 _T = TypeVar("_T")
 
@@ -367,14 +462,17 @@ def tax_clause_taxonomy_clause_counts() -> dict[str, int]:
 
 
 __all__ = [
-    "TAXONOMY_COVERAGE_NOTE",
-    "TAXONOMY_FILTER_NOTES",
     "TAXONOMY_TTL_SECONDS",
     "TaxonomyKind",
+    "TAXONOMY_COVERAGE_NOTE",
+    "TAXONOMY_PROXY_NOTE",
+    "labeled_agreement_uuids",
+    "taxonomy_total_note",
     "build_taxonomy_tree",
     "cached_reference_value",
     "clear_reference_caches",
     "iter_taxonomy_nodes",
+    "label_quotes",
     "names_tax_representation",
     "standard_id_labels",
     "tax_clause_taxonomy_clause_counts",

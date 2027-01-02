@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("@/components/StarButton", () => ({ StarButton: () => <span data-testid="star" /> }));
 const submitFlag = vi.hoisted(() => vi.fn());
@@ -19,6 +19,7 @@ vi.mock("@/lib/auth-api", () => ({ flagAsInaccurate: submitFlag }));
 vi.mock("@/hooks/use-toast", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 import { SearchResultsTable, type SearchResultsTableProps } from "@/components/search/SearchResultsTable";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { SearchSidebar, type SearchSidebarProps } from "@/components/search/SearchSidebar";
 import {
   TransactionResultsList,
@@ -31,7 +32,7 @@ import { SearchReturn, useSearchReturn } from "./search-return";
 import { ReaderBackLink } from "@/components/reader/ReaderBackLink";
 import { parseAgreementOrigin } from "@/lib/agreement-links";
 import { ClampedText } from "./ResultBits";
-import { keywordHighlightPattern, literalTermsPattern } from "./Highlight";
+import { keywordHighlightPattern } from "./Highlight";
 import type { SearchResult } from "@shared/sections";
 import type { TransactionSearchResult } from "@shared/transactions";
 
@@ -189,6 +190,32 @@ describe("SearchSidebar", () => {
     expect(screen.queryByRole("button", { name: "Reset Parties filters" })).toBeNull();
   });
 
+  it.each(["rail", "sheet"] as const)("keeps focus in the filter %s when Reset and Clear filters go away", async (variant) => {
+    function Rail() {
+      const [filters, setFilters] = useState({ ...createEmptySearchFilters(), deal_status: ["pending"], target_counsel: ["Firm A"] });
+      return (
+        <SearchSidebar
+          variant={variant} mode="sections" taxTree={{}} filters={filters}
+          target_counsels={[]} acquirer_counsels={[]} target_industries={[]} acquirer_industries={[]}
+          isLoadingFilterOptions={false} onToggleFilterValue={vi.fn()} onTextFilterChange={vi.fn()} onCollapse={vi.fn()}
+          onPatchFilters={(patch) => setFilters((prev) => ({ ...prev, ...patch }) as typeof prev)}
+        />
+      );
+    }
+    if (variant === "rail") wrap(<Rail />);
+    else {
+      // An open dialog takes focus on its own box when the focused control goes away.
+      wrap(<Sheet open><SheetContent aria-describedby={undefined}><SheetTitle>Filters</SheetTitle><Rail /></SheetContent></Sheet>);
+    }
+    const steps = [["Reset Counsel filters", "Counsel"], ["Clear sidebar filters", "Collapse filters"]];
+    for (const [name, next] of variant === "rail" ? steps : steps.slice(0, 1)) {
+      const button = screen.getByRole("button", { name });
+      button.focus();
+      fireEvent.click(button);
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: next })));
+    }
+  });
+
   it.each([
     ["to", "100M - 250M", "under $100M", "under $500M", ["100M - 250M", "250M - 500M"]],
     ["from", "100M - 250M", "$250M", "$0", ["0 - 100M", "100M - 250M"]],
@@ -242,10 +269,10 @@ describe("SearchSidebar", () => {
     }
   });
 
-  it.each(["Target", "Acquirer Industry", "Target Counsel"])("names the %s search and connects both controls to their popups", async (label) => {
+  it.each(["Target", "Acquirer industry", "Target counsel"])("names the %s search and connects both controls to their popups", async (label) => {
     vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
     renderRail();
-    if (!label.includes("Counsel")) fireEvent.click(screen.getByRole("button", { name: "Parties" }));
+    if (!label.includes("counsel")) fireEvent.click(screen.getByRole("button", { name: "Parties" }));
     const trigger = screen.getByRole("button", { name: label });
     fireEvent.click(trigger);
     const dialog = await screen.findByRole("dialog", { name: label });
@@ -329,6 +356,20 @@ describe("SearchResultsTable (sections)", () => {
     ]);
   });
 
+  it("keeps an open group open when the user becomes known", () => {
+    const props: SearchResultsTableProps = {
+      searchResults: Array.from({ length: 5 }, (_, i) => section({ section_uuid: `s${i}`, section_title: `Section ${i}.1 Term` })),
+      startPosition: 1, selectedResults: new Set(), onToggleResultSelection: vi.fn(), clauseTypePathByStandardId: {},
+      getAgreementHref: () => "/", onOpenAgreement: vi.fn(), signInHref: "/account",
+    };
+    const { rerender } = wrap(<SearchResultsTable {...props} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Show \d+ more sections/ }));
+    const list = screen.getByRole("list", { name: "Section results" });
+    rerender(<MemoryRouter><SearchResultsTable {...props} userId="reader" /></MemoryRouter>);
+    expect(screen.getByRole("list", { name: "Section results" })).toBe(list);
+    expect(screen.getByRole("button", { name: /^Hide \d+ more sections/ })).toBeTruthy();
+  });
+
   it("shows the section title as the headline with deal context on one meta line", () => {
     renderSections([section({ section_uuid: "1" })]);
     expect(screen.getByRole("heading", { name: "Section 7.08 Further Action" })).toBeTruthy();
@@ -408,13 +449,11 @@ describe("SearchResultsTable (sections)", () => {
     const prefix = "Oﬃce. ".repeat(40);
     const text = prefix + "Conﬁdential Inﬂuence applies.";
     const start = text.indexOf("applies");
-    const { container, rerender } = render(<ClampedText text={text}
+    const { container } = render(<ClampedText text={text}
       pattern={keywordHighlightPattern("confidential influence")} saved={[{ start, end: start + 7 }]} />);
     expect(container.textContent).toMatch(/^… Conﬁdential Inﬂuence applies/);
     expect(container.querySelector("mark")?.textContent).toBe("Conﬁdential Inﬂuence");
     expect(container.querySelector("span")?.textContent).toBe("applies");
-    rerender(<ClampedText text={text} pattern={literalTermsPattern(["Conﬁdential Inﬂuence"])} />);
-    expect(container.querySelector("mark")?.textContent).toBe("Conﬁdential Inﬂuence");
   });
 
   it("keeps the entire hit near the start on compact rows and restores all text on expansion", () => {
@@ -580,7 +619,7 @@ describe("TransactionResultsList (deals table)", () => {
   });
 
   it("uses an em dash for a missing value and expands a row to show why it matched", () => {
-    renderDeals();
+    renderDeals({ highlightPattern: keywordHighlightPattern("reverse termination fee") });
     const row = screen.getAllByRole("row")[1];
     expect(within(row).getAllByText("—").length).toBeGreaterThan(0);
     expect(screen.queryByText("Why this matched")).toBeNull();
@@ -590,9 +629,26 @@ describe("TransactionResultsList (deals table)", () => {
     expect(screen.getByRole("link", { name: "Section 8.3 Termination Fee" }).getAttribute("href")).toBe(
       "/agreements/A#sec-1",
     );
-    // matched_terms are highlighted inside the snippet.
     expect(screen.getByText("Reverse Termination Fee").tagName).toBe("MARK");
     expect(screen.getByText("Showing 1 of 4 matching sections.")).toBeTruthy();
+  });
+
+  it("marks every whole word that the keyword search matches, and no part of a word", () => {
+    const [matched] = deal({}).matched_sections;
+    renderDeals({
+      highlightPattern: keywordHighlightPattern("act indemnif*", "all_terms"),
+      results: [deal({
+        matched_sections: [{
+          ...matched,
+          snippet: "This Transaction and the Act: indemnify, or give indemnification.",
+          matched_terms: ["Act", "indemnify"],
+        }],
+      })],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    expect([...document.querySelectorAll("mark")].map((mark) => mark.textContent)).toEqual([
+      "Act", "indemnify", "indemnification",
+    ]);
   });
 
   it("toggles a row from a plain click on the row, but not from its links", () => {
@@ -669,11 +725,15 @@ describe("TransactionResultsList (deals table)", () => {
 });
 
 describe("returning from an agreement", () => {
-  const search = "/search?mode=transactions";
+  // The page remembers the last trip between tests, so each test has its own search.
+  let search = "/search?mode=transactions&page=1";
+  beforeEach(() => { search = search.replace(/\d+$/, (page) => String(Number(page) + 1)); });
   function Results() {
     const point = useSearchReturn();
+    const navigate = useNavigate();
     return (
       <SearchReturn returnPoint={point}>
+        <button onClick={() => navigate(1)}>Browser forward</button>
         {createPortal(<Link to="/agreements/A">Saved passage</Link>, document.body)}
         <TransactionResultsList
           results={[deal({})]}
@@ -701,6 +761,28 @@ describe("returning from an agreement", () => {
       </>
     );
   }
+
+  it.each(["Browser back", "Back to Search"])("keeps the place after Back, Forward, and %s", async (action) => {
+    vi.stubGlobal("scrollTo", vi.fn());
+    vi.stubGlobal("scrollBy", vi.fn());
+    vi.spyOn(HTMLElement.prototype, "getClientRects").mockReturnValue([new DOMRect()] as unknown as DOMRectList);
+    render(
+      <MemoryRouter initialEntries={[search]}>
+        <Routes>
+          <Route path="/search" element={<Results />} />
+          <Route path="/agreements/A" element={<Reader />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Show details for Target Co" }));
+    fireEvent.click(screen.getByRole("link", { name: "Open agreement" }));
+    fireEvent.click(screen.getByText("Browser back"));
+    await waitFor(() => expect(document.querySelector("[data-returned]")).toBeTruthy());
+    fireEvent.click(screen.getByText("Browser forward"));
+    fireEvent.click(screen.getByText(action));
+    await waitFor(() => expect(document.querySelector("[data-returned]")).toBeTruthy());
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Open agreement" }));
+  });
 
   it.each(["Browser back", "Back to Search", "New search", "Saved passage"])("handles %s", async (action) => {
     vi.stubGlobal("scrollTo", vi.fn());

@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 export const formatEvalMetric = (value: number) => `${(value * 100).toFixed(2)}%`;
 
-/** Badge pill shown next to a model title (e.g. "Binary Classifier"). */
+/** Badge pill shown next to a model title (e.g. "Binary classifier"). */
 export function EvalBadge({ children }: { children: ReactNode }) {
   return (
     <Badge
@@ -98,23 +98,15 @@ export function EvalPanel({
 /** Single summary metric tile (label over large value). */
 export function EvalSummaryTile({
   label,
-  muted = false,
   value,
 }: {
   label: string;
-  muted?: boolean;
   value: string;
 }) {
   return (
     <div className="text-center sm:text-left">
-      <div
-        className={cn(
-          "text-[11px] font-semibold uppercase tracking-wide",
-          muted
-            ? "text-muted-foreground"
-            : "text-success",
-        )}
-      >
+      {/* Green text this small is too faint on the green strip. */}
+      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
         {label}
       </div>
       <div className="mt-1 text-2xl font-semibold text-foreground">{value}</div>
@@ -150,6 +142,31 @@ export function EvalSummaryGrid({
   );
 }
 
+/** Box around a wide table. It takes focus, so that the arrow keys can scroll it. */
+export function TableScrollBox({
+  children,
+  className,
+  label,
+}: {
+  children: ReactNode;
+  className?: string;
+  label: string;
+}) {
+  return (
+    <div
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      className={cn(
+        "w-full overflow-x-auto focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 /** Confusion matrix panel; `labels` name both axes in matrix order. */
 export function ConfusionMatrixPanel({
   caption,
@@ -163,12 +180,12 @@ export function ConfusionMatrixPanel({
   minTableWidthClass: string;
 }) {
   return (
-    <EvalPanel title="Confusion Matrix">
+    <EvalPanel title="Confusion matrix">
       <div className="mt-3 space-y-2">
         <div className="text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Predicted
         </div>
-        <div className="w-full max-w-full overflow-x-auto">
+        <TableScrollBox label={caption} className="max-w-full">
           <div className="flex items-stretch gap-0">
             <div className="relative w-0">
               <span className="absolute right-1 top-1/2 -translate-y-1/2 -rotate-90 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -249,7 +266,7 @@ export function ConfusionMatrixPanel({
               </tbody>
             </table>
           </div>
-        </div>
+        </TableScrollBox>
       </div>
     </EvalPanel>
   );
@@ -265,8 +282,8 @@ export function PerClassMetricsPanel({
   matrix: number[][];
 }) {
   return (
-    <EvalPanel title="Per-class Metrics">
-      <div className="mt-3 w-full overflow-x-auto">
+    <EvalPanel title="Per-class metrics">
+      <TableScrollBox label={caption} className="mt-3">
         <table className="w-full min-w-[320px] text-xs">
           <caption className="sr-only">{caption}</caption>
           <thead>
@@ -326,7 +343,7 @@ export function PerClassMetricsPanel({
             })}
           </tbody>
         </table>
-      </div>
+      </TableScrollBox>
     </EvalPanel>
   );
 }

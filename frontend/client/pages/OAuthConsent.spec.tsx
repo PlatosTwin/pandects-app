@@ -177,6 +177,33 @@ describe("OAuthConsent", () => {
     expect(url.searchParams.get("state")).toBe("test-state");
   });
 
+  it("offers a sign-in that returns to the request when the session ended", async () => {
+    registration("Codex MCP", ["https://codex.example.com/callback"]);
+    authApi.grantOAuthConsent.mockRejectedValue(
+      new ApiError({ status: 401, message: "Sign in required." }),
+    );
+    renderConsent();
+    fireEvent.click(await screen.findByText("Allow"));
+    const link = await screen.findByRole("link", { name: "Sign in" });
+    expect(link.closest("[role=alert]")?.textContent).toContain(
+      "Your session ended. Sign in to return to this request.",
+    );
+    const url = new URL(link.getAttribute("href") ?? "");
+    expect(url.pathname).toMatch(/\/v1\/auth\/oauth\/authorize$/);
+    expect(Object.fromEntries(url.searchParams)).toEqual(baseParams);
+    expect(assigned).toBeNull();
+  });
+
+  it("offers the sign-in instead of a retry when the visitor is signed out", async () => {
+    authApi.fetchOAuthConsentClient.mockRejectedValue(
+      new ApiError({ status: 401, message: "Sign in required." }),
+    );
+    renderConsent();
+    const link = await screen.findByRole("link", { name: "Sign in" });
+    expect(new URL(link.getAttribute("href") ?? "").pathname).toMatch(/\/v1\/auth\/oauth\/authorize$/);
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
   it("Allow records consent for the redirect URI, then replays /authorize", async () => {
     registration("Codex MCP", ["https://codex.example.com/callback"]);
     authApi.grantOAuthConsent.mockResolvedValue({ status: "granted" });
@@ -192,5 +219,18 @@ describe("OAuthConsent", () => {
     expect(url.pathname).toMatch(/\/v1\/auth\/oauth\/authorize$/);
     expect(url.searchParams.get("deny")).toBeNull();
     expect(url.searchParams.get("code_challenge")).toBe("challenge");
+  });
+
+  it("does not send the browser to the app after the person left the page", async () => {
+    registration("Codex MCP", ["https://codex.example.com/callback"]);
+    let grant!: () => void;
+    authApi.grantOAuthConsent.mockReturnValue(new Promise<void>(resolve => { grant = resolve; }));
+    const { unmount } = renderConsent();
+    fireEvent.click(await screen.findByText("Allow"));
+    unmount();
+    grant();
+    await Promise.resolve();
+    await new Promise(resolve => setTimeout(resolve));
+    expect(assigned).toBeNull();
   });
 });

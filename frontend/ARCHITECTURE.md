@@ -44,6 +44,16 @@ Path aliases (`tsconfig.json`): `@/*` is `client/*` and `@shared/*` is `shared/*
 4. Add dynamic paths to `DYNAMIC_ROUTES` in the same manifest. Match the router's parameter names and supply a pattern. Update the nginx route and robots maps in `nginx.conf`. The route and nginx tests check path and policy parity.
 5. Keep API paths under the backend's `/v1` routes. The frontend has no server of its own: logic that must stay on a server goes in the backend.
 
+## Keyboard focus
+
+A browser drops focus to the document when the control that holds it goes away or turns `inert` or `disabled`. Do not leave it there.
+
+- `Dialog`, `AlertDialog` and `Sheet` in `components/ui/` return focus to what opened them, with or without a trigger. If the opener can be gone, call `restoreFocus` in `onCloseAutoFocus` with a control nearby.
+- A control that removes itself takes `ref={returnFocusTo(...)}`, `ref={returnFocusToNeighbor}` or `ref={returnFocusToSection}` from `client/lib/restore-focus.ts`.
+- A button that starts a save is a `FocusableButton`.
+- A part of a page that turns `inert` while it loads uses `client/hooks/use-focus-through-loading.ts`.
+- `client/lib/clear-focus.ts` scrolls the page when Tab reaches a control behind a sticky bar. It reads the real bars, so a new bar needs no setup. Do not add `scroll-padding`: it would add to every `scroll-margin` and jump.
+
 ## Contracts
 
 - `shared/api.gen.ts` is generated from `backend/openapi/ui-openapi.json`. Never edit it by hand. Response types in `shared/*.ts` alias its schemas. The root `ARCHITECTURE.md` ("Generated files") gives the command.

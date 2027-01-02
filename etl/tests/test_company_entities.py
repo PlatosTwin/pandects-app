@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 from sqlalchemy import create_engine, text
 
 from etl.agent.companies import apply_changes, plan_changes, run_load
+from etl.domain import company_entities
 from etl.domain.company_entities import (
     build_company_entities,
     name_key,
@@ -81,6 +82,137 @@ class IdentityTests(unittest.TestCase):
             _row("b", "T2", "Dominion Energy, Inc.", "Dominion Energy, Inc.", "5"),
         ])
         self.assertEqual(links[(uuid, "target", 0)], (f"party:{uuid}:target:0", "shared_name"))
+
+    def test_a_spac_merger_is_one_company_and_the_shell_stays_apart(self):
+        # DraftKings went public through Diamond Eagle, which filed under the number
+        # that DraftKings files under now.
+        spac, later = "28e1d5b7", "2467b3e6"
+        rows = [
+            # The state tag is written with a space in the filing's record.
+            _row(spac, "DraftKings Inc.", "Diamond Eagle Acquisition Corp.", r"Diamond Eagle Acquisition Corp. \ DE", "1772757",
+                 "2019-12-23"),
+            _row(later, "Golden Nugget Online Gaming, Inc.", "DraftKings Inc.", "DraftKings Inc.", "1772757", "2021-08-09"),
+            _row("z-abandoned", "Other Target LLC", "Diamond Eagle Acquisition Corp.", "Diamond Eagle Acquisition Corp.",
+                 "1772757", "2019-06-01", "cancelled"),
+            _row("z-holdco", "JackPocket Inc.", "DraftKings Inc.", "DraftKings Inc.", "1883685", "2024-02-15"),
+        ]
+        links = _links(rows)
+        self.assertEqual(links[(spac, "target", 0)], ("cik:1772757", "successor"))
+        self.assertEqual(links[(spac, "acquirer", 0)], ("name:diamond eagle acquisition corp", "name"))
+        self.assertEqual(links[("z-abandoned", "acquirer", 0)], ("name:diamond eagle acquisition corp", "name"))
+        self.assertEqual(links[(later, "acquirer", 0)], ("cik:1772757", "filer"))
+        self.assertEqual(links[("z-holdco", "acquirer", 0)], ("cik:1772757", "filer"))
+
+    def test_a_spac_whose_name_does_not_say_so(self):
+        rows = [_row("a", "BuzzFeed, Inc.", "890 5th Avenue Partners, Inc.", "890 5th Avenue Partners, Inc.", "1828972")]
+        links = _links(rows)
+        self.assertEqual(links[("a", "target", 0)], ("cik:1828972", "successor"))
+        self.assertEqual(links[("a", "acquirer", 0)], ("name:890 5th avenue partners inc", "name"))
+
+    def test_a_reverse_merger_keeps_the_old_public_company_apart(self):
+        # Yumanity filed; Kineta carried on as the public company under its number.
+        merger = "823c555b-8beb-53ce-9376-71b4b5e9bf50"
+        rows = [
+            _row(merger, "Kineta, Inc.", "Yumanity Therapeutics, Inc.", "YUMANITY THERAPEUTICS, INC.", "1445283"),
+            _row("z-old", "Proteostasis Inc.", "Yumanity Therapeutics, Inc.", "Yumanity Therapeutics, Inc.", "1445283",
+                 "2020-08-24"),
+            _row("z-later", "Kineta, Inc.", "TuHURA Biosciences, Inc.", "KINETA, INC./DE", "1445283", "2024-12-11"),
+        ]
+        links = _links(rows)
+        self.assertEqual(links[(merger, "target", 0)], ("cik:1445283", "successor"))
+        self.assertEqual(links[(merger, "acquirer", 0)], ("name:yumanity therapeutics inc", "name"))
+        self.assertEqual(links[("z-old", "acquirer", 0)], ("name:yumanity therapeutics inc", "name"))
+        self.assertEqual(links[("z-later", "target", 0)], ("cik:1445283", "filer_variant"))
+
+    def test_a_shell_that_bought_two_businesses_joins_neither(self):
+        rows = [
+            _row("a", "Kingfisher Midstream, LLC", "Silver Run Acquisition Corp. II", "Silver Run Acquisition Corp II", "7"),
+            _row("b", "Alta Mesa Holdings, LP", "Silver Run Acquisition Corp. II", "Silver Run Acquisition Corp II", "7"),
+        ]
+        links = _links(rows)
+        self.assertEqual(links[("a", "target", 0)], ("name:kingfisher midstream llc", "name"))
+        self.assertEqual(links[("b", "target", 0)], ("name:alta mesa holdings lp", "name"))
+        self.assertEqual(links[("a", "acquirer", 0)][1], "name")
+
+    def test_a_new_holding_company_keeps_its_own_number(self):
+        # Screaming Eagle filed; Lions Gate files under its own number.
+        rows = [
+            _row("a", "Lions Gate Entertainment Corp.", "Screaming Eagle Acquisition Corp.",
+                 "Screaming Eagle Acquisition Corp.", "1893325"),
+            _row("b", "Starz", "Lions Gate Entertainment Corp.", "Lions Gate Entertainment Corp.", "929351", "2016-06-30"),
+        ]
+        links = _links(rows)
+        self.assertEqual(links[("a", "target", 0)], ("cik:929351", "name_of_filer"))
+        self.assertEqual(links[("a", "acquirer", 0)], ("name:screaming eagle acquisition corp", "name"))
+
+    def test_an_operating_company_with_acquisition_in_its_name_is_no_shell(self):
+        rows = [_row("a", "Cortez Oil & Gas, Inc.", "Encore Acquisition Co.", "ENCORE ACQUISITION CO", "1125057")]
+        links = _links(rows)
+        self.assertEqual(links[("a", "acquirer", 0)], ("cik:1125057", "filer"))
+        self.assertEqual(links[("a", "target", 0)][1], "name")
+
+    def test_a_reverse_merger_in_doubt_joins_neither(self):
+        rows = [
+            _row("7c63a18d-aa32-57d2-999a-3d39a303f6c7", "SideChannel, Inc.", "Cipherloc Corp.", "Cipherloc Corp", "1022505"),
+            _row("z-old", "Old Unit LLC", "Cipherloc Corp.", "Cipherloc Corp", "1022505", "2015-01-01"),
+        ]
+        links = _links(rows)
+        self.assertEqual(links[("7c63a18d-aa32-57d2-999a-3d39a303f6c7", "target", 0)], ("name:sidechannel inc", "name"))
+        self.assertEqual(links[("7c63a18d-aa32-57d2-999a-3d39a303f6c7", "acquirer", 0)], ("name:cipherloc corp", "name"))
+        self.assertEqual(links[("z-old", "acquirer", 0)], ("name:cipherloc corp", "name"))
+
+    def test_a_seller_of_assets_takes_no_number(self):
+        row = _row("a", "EnerVest Fund XIV-A, L.P.", "TPG Pace Energy Holdings Corp.",
+                   "TPG Pace Energy Holdings Corp.", "1698990")
+        links = _links([{**row, "deal_type": "asset_acquisition"}])
+        self.assertEqual(links[("a", "target", 0)][1], "name")
+
+    def test_an_old_company_under_an_earlier_name_stays_apart(self):
+        rows = [_row("a", "Old Unit LLC", "Menlo Therapeutics Inc.", "Menlo Therapeutics Inc.", "1566044")]
+        self.assertEqual(_links(rows)[("a", "acquirer", 0)], ("name:menlo therapeutics inc", "name"))
+
+    def test_two_operating_companies_that_merged_stay_apart(self):
+        rows = [
+            _row("a", "TCF Financial Corp.", "Chemical Financial Corp.", "Chemical Financial Corp.", "19612"),
+            _row("b", "Small Bank Holding Co.", "TCF Financial Corp.", "TCF Financial Corp.", "19612", "2021-01-01"),
+        ]
+        links = _links(rows)
+        self.assertNotEqual(links[("a", "target", 0)][0], links[("a", "acquirer", 0)][0])
+
+    def test_a_pending_spac_merger_joins_nothing(self):
+        rows = [_row("a", "Target Co.", "Blue Acquisition Corp.", "Blue Acquisition Corp.", "9", "2026-01-01", "pending")]
+        self.assertEqual(_links(rows)[("a", "acquirer", 0)], ("cik:9", "filer"))
+
+    def test_a_listed_join_keeps_the_number_and_the_latest_name(self):
+        rows = [
+            _row("a", "Small Co. A", "Acme Corp.", "Acme Corp.", "7", "2015-01-01"),
+            _row("b", "Small Co. B", "Acme, Darmstadt", filed="2025-01-01"),
+        ]
+        # The order of a listed pair does not matter.
+        with patch.object(company_entities, "_JOINED", [("cik:7", "name:acme darmstadt")]):
+            built = build_company_entities(rows)
+        links = {(link.agreement_uuid, link.side): (link.identity_key, link.method) for link in built.links}
+        self.assertEqual(links[("b", "acquirer")], ("cik:7", "joined"))
+        self.assertEqual((built.companies["cik:7"].cik, built.companies["cik:7"].name), (7, "Acme, Darmstadt"))
+
+    def test_a_listed_name_that_moves_to_a_number_is_reported_not_followed(self):
+        rows = [
+            _row("a", "Small Co. A", "Acme Inc.", "Acme Inc.", "7", "2012-01-01"),
+            _row("b", "Small Co. B", "Acme LLC", "Acme LLC", "9", "2025-01-01"),
+        ]
+        with patch.object(company_entities, "_JOINED", [("cik:7", "name:acme llc")]):
+            built = build_company_entities(rows)
+        links = {(link.agreement_uuid, link.side): link for link in built.links}
+        self.assertEqual(links[("a", "acquirer")].identity_key, "cik:7")
+        self.assertEqual(links[("b", "acquirer")].identity_key, "cik:9")
+        self.assertIn("name:acme llc", built.unmatched_joins)
+
+    def test_a_listed_record_join_leaves_the_other_records(self):
+        rows = [_row("a", "Small Co. A", "Acme Ltd."), _row("b", "Small Co. B", "Acme Ltd.")]
+        with patch.dict(company_entities._JOINED_RECORDS, {("b", "name:acme ltd"): "name:acme holdings"}):
+            links = _links(rows)
+        self.assertEqual(links[("a", "acquirer", 0)], ("name:acme ltd", "name"))
+        self.assertEqual(links[("b", "acquirer", 0)], ("name:acme holdings", "joined"))
 
     def test_a_buyer_group_never_joins_another_deal(self):
         links = _links([

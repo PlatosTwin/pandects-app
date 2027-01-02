@@ -163,12 +163,20 @@ function upgradeLegacyPriceBuckets(values: string[]): string[] {
   );
 }
 
+/** The API refuses other values, and a filter chip would show them as "0" or "No". */
+const VALUE_FORMATS: { [K in ArrayFilterField]?: RegExp } = {
+  year: /^\d{4}$/,
+  target_pe: /^(true|false)$/,
+  acquirer_pe: /^(true|false)$/,
+};
+
 export function parseSearchFilters(
   params: URLSearchParams,
 ): ParsedSearchFilters {
   const filters: ParsedSearchFilters = {};
   ARRAY_FILTER_FIELDS.forEach((entry) => {
-    const values = params.getAll(entry.param);
+    const format = VALUE_FORMATS[entry.field] ?? /\S/;
+    const values = params.getAll(entry.param).filter((value) => format.test(value));
     if (entry.field === "clauseType") {
       filters.clauseType = [...new Set(values.map((id) => id.trim().toLowerCase()))];
       return;
