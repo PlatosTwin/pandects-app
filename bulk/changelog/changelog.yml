@@ -39,6 +39,14 @@ unreleased:
     stop an import into a new database. For earlier downloads, use the
     import command in the Bulk Data Schema guide to skip these triggers.
     The tables and their rows are unchanged.
+- type: pipeline
+  severity: minor
+  summary: 'Two articles with the same heading in one agreement no longer share a section ID.'
+  details: >
+    When both had text outside their numbered sections, only the text of the last one was in
+    section search and in the sections table. Now each has its own section_uuid: the first
+    keeps the old ID and a later one gets a new ID. The fix reaches an agreement the next time
+    its XML is rebuilt. No other section_uuid changes.
 - type: docs
   severity: minor
   summary: 'Clarify when the API returns the release hash.'
