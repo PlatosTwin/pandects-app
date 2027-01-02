@@ -56,7 +56,7 @@ it("says what a reset ended and links to the API keys", async () => {
 });
 
 it("repeats only the sign-out when the password already changed", async () => {
-  const message = "Your password was changed, but we could not sign out your other browsers.";
+  const message = "Your password was changed, but we could not finish securing your account. Try again.";
   mocks.confirmPasswordReset
     .mockRejectedValueOnce(
       new ApiError({ message, status: 503, code: "sign_out_incomplete", serverMessage: message }),
@@ -64,7 +64,7 @@ it("repeats only the sign-out when the password already changed", async () => {
     .mockResolvedValueOnce({ status: "updated" });
   submitNewPassword();
   expect(await screen.findByText(message)).toBeTruthy();
-  expect(screen.queryByText("Could not reset password")).toBeNull();
+  expect(screen.getByText("Could not finish the reset")).toBeTruthy();
   expect(screen.queryByLabelText("New password")).toBeNull();
   const retry = screen.getByRole("button", { name: "Try again" });
   expect(document.activeElement).toBe(retry);

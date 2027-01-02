@@ -40,6 +40,7 @@ from backend.routes.auth.cookies import (
     clear_signup_cookie,
     clear_verification_return,
     code_accepted_cookie_matches,
+    code_accepted_cookie_owner_told,
     set_code_accepted_cookie,
     set_signup_cookie,
     set_verification_return,
@@ -1285,10 +1286,12 @@ class WebsiteAuthService:
                         "This page can no longer finish the reset. Request a new password reset email."
                     ),
                 )
+            owner_told = code_accepted_cookie_owner_told()
         else:
             if user is None:
                 self._refuse_reset_of_unlinked_user(user_id=user_id)
             self._set_remote_password_with_code(user_id=user_id, code=code, password=password)
+            owner_told = False
 
         # Before the sign-out, so that it also ends a session from a removed link.
         finished = not owner_proven or self._remove_provider_links(subject=user_id)
@@ -1318,22 +1321,25 @@ class WebsiteAuthService:
             deps.db.session.rollback()
             current_app.logger.exception("Password was reset, but the sign-out failed.")
             finished = False
+        else:
+            # Also when the links stayed: that failure can last, and the owner must know.
+            if notice_email is not None and not owner_told:
+                deps._send_password_changed_email(to_email=notice_email)
+                owner_told = True
         if not finished:
             resp = no_store(
                 json_error(
                     503,
                     error="sign_out_incomplete",
                     message=(
-                        "Your password was changed, but we could not sign out your other "
-                        "browsers and MCP apps. Try again."
+                        "Your password was changed, but we could not finish securing your "
+                        "account. Try again."
                     ),
                 )
             )
-            set_code_accepted_cookie(resp, subject=user_id)
+            set_code_accepted_cookie(resp, subject=user_id, owner_told=owner_told)
             return resp
 
-        if notice_email is not None:
-            deps._send_password_changed_email(to_email=notice_email)
         resp = no_store(deps._status_response("updated"))
         clear_code_accepted_cookie(resp)
         return resp
