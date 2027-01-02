@@ -18,6 +18,10 @@ RUN python3 -m pip install --no-cache-dir --upgrade pip setuptools wheel
 
 LABEL fly_launch_runtime="flask"
 
+# Give large buffers back to the system after use. Without this, glibc raises the limit
+# after the first one, and each of the 8 threads then keeps about 20 MB.
+ENV MALLOC_MMAP_THRESHOLD_=131072
+
 WORKDIR /code
 
 RUN mkdir -p /code/backend

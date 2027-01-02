@@ -31,6 +31,9 @@ _STARTED_AT_FIELD = "started_at"
 _ZITADEL_PENDING_COOKIE_NAME = "pdcts_zitadel_pending"
 _ZITADEL_PENDING_COOKIE_MAX_AGE = 60 * 20
 _OAUTH_AUTHORIZE_COOKIE_NAME = "pdcts_oauth_authorize"
+_OAUTH_AUTHORIZE_PATH = "/v1/auth/oauth/authorize"
+_OAUTH_CONSENT_COOKIE_NAME = "pdcts_oauth_consent"
+_OAUTH_CONSENT_COOKIE_MAX_AGE = 60 * 60
 _VERIFY_RETURN_NAME = "pdcts_verify_return"
 _VERIFY_RETURN_PATH = "/v1/auth/email/verify/confirm"
 _VERIFY_RETURN_TTL = 15 * 60
@@ -46,6 +49,7 @@ _ZITADEL_WEB_COOKIE_SALT = "pandects-zitadel-web-cookie"
 _ZITADEL_PENDING_COOKIE_SALT = "pandects-zitadel-pending-cookie"
 _SIGNUP_COOKIE_SALT = "pandects-signup-cookie"
 _CODE_ACCEPTED_COOKIE_SALT = "pandects-code-accepted-cookie"
+_OAUTH_CONSENT_COOKIE_SALT = "pandects-oauth-consent-cookie"
 
 
 def _signed_cookie_serializer(salt: str) -> URLSafeTimedSerializer:
@@ -338,6 +342,32 @@ def _clear_zitadel_pending_cookie(resp) -> None:
 def _clear_oauth_authorize_cookie(resp) -> None:
     _clear_signed_cookie(
         name=_OAUTH_AUTHORIZE_COOKIE_NAME,
-        path="/v1/auth/oauth/authorize",
+        path=_OAUTH_AUTHORIZE_PATH,
         resp=resp,
     )
+
+
+def _oauth_request_digest(client_id: str, redirect_uri: str) -> str:
+    # A redirect URI can be too long for a cookie.
+    return hashlib.sha256(f"{client_id}\n{redirect_uri}".encode()).hexdigest()
+
+
+def set_oauth_consent_cookie(resp: Response, *, client_id: str, redirect_uri: str) -> None:
+    """Remember that this browser was sent to the consent screen for this request."""
+    _set_signed_cookie(
+        name=_OAUTH_CONSENT_COOKIE_NAME,
+        serializer=_signed_cookie_serializer(_OAUTH_CONSENT_COOKIE_SALT),
+        payload={"request": _oauth_request_digest(client_id, redirect_uri)},
+        max_age=_OAUTH_CONSENT_COOKIE_MAX_AGE,
+        path=_OAUTH_AUTHORIZE_PATH,
+        resp=resp,
+    )
+
+
+def oauth_consent_cookie_matches(*, client_id: str, redirect_uri: str) -> bool:
+    payload = _load_signed_cookie(
+        name=_OAUTH_CONSENT_COOKIE_NAME,
+        serializer=_signed_cookie_serializer(_OAUTH_CONSENT_COOKIE_SALT),
+        max_age=_OAUTH_CONSENT_COOKIE_MAX_AGE,
+    )
+    return payload is not None and payload.get("request") == _oauth_request_digest(client_id, redirect_uri)

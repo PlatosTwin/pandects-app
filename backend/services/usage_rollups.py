@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import os
 import time
-from dataclasses import dataclass
 from threading import Event, Lock, Thread
 from typing import Any, cast
 
@@ -19,13 +18,14 @@ from backend.services.usage_events import (
     _api_method,
     _api_route_template,
     _init_latency_buckets,
-    _latency_bucket_index,
+    _merge_hourly_row,
     _utc_now_naive,
+    HourlyAggregate,
+    MAX_BYTES,
     AccessContextLike,
 )
 
 __all__ = [
-    "HourlyRollupAggregate",
     "_flush_rollup_rows",
     "_commit_rollup_pending",
     "HourlyRollupBuffer",
@@ -41,23 +41,12 @@ __all__ = [
 # Failures log under backend.services.usage, the module this code moved from.
 
 
-@dataclass
-class HourlyRollupAggregate:
-    count: int
-    total_ms: int
-    max_ms: int
-    buckets: list[int]
-    request_bytes: int
-    response_bytes: int
-
-
 def _flush_rollup_rows(
     *,
     db: Any,
     model: Any,
     key_columns: tuple[str, ...],
-    latency_bucket_bounds: tuple[int, ...],
-    pending: dict[tuple[object, ...], HourlyRollupAggregate],
+    pending: dict[tuple[object, ...], HourlyAggregate],
 ) -> None:
     """Upsert aggregated rollup rows for a model whose natural key is
     ``key_columns`` and whose metric columns match ApiUsageHourly's. Caller
@@ -81,32 +70,9 @@ def _flush_rollup_rows(
         tuple(getattr(row, name) for name in key_columns): row for row in existing_rows
     }
     for key, agg in pending.items():
-        row = existing.get(key)
-        if row is None:
-            row = model(**dict(zip(key_columns, key)))
-            row.count = agg.count
-            row.total_ms = agg.total_ms
-            row.max_ms = agg.max_ms
-            row.latency_buckets = agg.buckets
-            row.request_bytes = agg.request_bytes
-            row.response_bytes = agg.response_bytes
-            db.session.add(row)
-        else:
-            row.count = int(row.count) + agg.count
-            row.total_ms = int(row.total_ms) + agg.total_ms
-            row.max_ms = max(int(row.max_ms), agg.max_ms)
-            buckets = row.latency_buckets
-            if not isinstance(buckets, list) or len(buckets) != len(agg.buckets):
-                buckets = _init_latency_buckets(latency_bucket_bounds)
-            else:
-                # Copy before mutating: reassigning the same list object to a
-                # JSON column is not detected as a change by SQLAlchemy.
-                buckets = list(buckets)
-            for idx, value in enumerate(agg.buckets):
-                buckets[idx] = int(buckets[idx]) + int(value)
-            row.latency_buckets = buckets
-            row.request_bytes = int(row.request_bytes) + agg.request_bytes
-            row.response_bytes = int(row.response_bytes) + agg.response_bytes
+        _merge_hourly_row(
+            db, model, key=dict(zip(key_columns, key)), row=existing.get(key), agg=agg
+        )
 
 
 def _commit_rollup_pending(
@@ -114,8 +80,7 @@ def _commit_rollup_pending(
     db: Any,
     model: Any,
     key_columns: tuple[str, ...],
-    latency_bucket_bounds: tuple[int, ...],
-    pending: dict[tuple[object, ...], HourlyRollupAggregate],
+    pending: dict[tuple[object, ...], HourlyAggregate],
 ) -> None:
     """Flush + commit pending rollups, retrying once on IntegrityError.
 
@@ -129,7 +94,6 @@ def _commit_rollup_pending(
                 db=db,
                 model=model,
                 key_columns=key_columns,
-                latency_bucket_bounds=latency_bucket_bounds,
                 pending=pending,
             )
             db.session.commit()
@@ -172,7 +136,7 @@ class HourlyRollupBuffer:
         self._flush_event = Event()
         self._stop_event = Event()
         self._last_flush = time.time()
-        self._pending: dict[tuple[object, ...], HourlyRollupAggregate] = {}
+        self._pending: dict[tuple[object, ...], HourlyAggregate] = {}
         self._pending_count = 0
         self._force_flush = False
         self._thread = Thread(target=self._run, name=thread_name, daemon=True)
@@ -186,29 +150,19 @@ class HourlyRollupBuffer:
         request_bytes: int = 0,
         response_bytes: int = 0,
     ) -> None:
-        bucket_index = _latency_bucket_index(self._latency_bucket_bounds, latency_ms)
         with self._lock:
             if self._pending_count >= MAX_HELD_EVENTS:
                 return
             agg = self._pending.get(key)
             if agg is None:
-                buckets = _init_latency_buckets(self._latency_bucket_bounds)
-                buckets[bucket_index] = 1
-                self._pending[key] = HourlyRollupAggregate(
-                    count=1,
-                    total_ms=latency_ms,
-                    max_ms=latency_ms,
-                    buckets=buckets,
-                    request_bytes=request_bytes,
-                    response_bytes=response_bytes,
-                )
-            else:
-                agg.count += 1
-                agg.total_ms += latency_ms
-                agg.max_ms = max(agg.max_ms, latency_ms)
-                agg.buckets[bucket_index] += 1
-                agg.request_bytes += request_bytes
-                agg.response_bytes += response_bytes
+                agg = HourlyAggregate(_init_latency_buckets(self._latency_bucket_bounds))
+                self._pending[key] = agg
+            agg.add(
+                bounds=self._latency_bucket_bounds,
+                latency_ms=latency_ms,
+                request_bytes=request_bytes,
+                response_bytes=response_bytes,
+            )
             self._pending_count += 1
             self._flush_event.set()
             if self._pending_count >= self._max_pending_events:
@@ -230,7 +184,6 @@ class HourlyRollupBuffer:
                     db=self._db,
                     model=self._model,
                     key_columns=self._key_columns,
-                    latency_bucket_bounds=self._latency_bucket_bounds,
                     pending=pending,
                 )
             except Exception:
@@ -312,6 +265,8 @@ def _record_hourly_rollup(
     request_bytes: int = 0,
     response_bytes: int = 0,
 ) -> None:
+    request_bytes = min(max(0, request_bytes), MAX_BYTES)
+    response_bytes = min(max(0, response_bytes), MAX_BYTES)
     buffer = _get_rollup_buffer(
         extension_key=extension_key,
         model=model,
@@ -328,25 +283,19 @@ def _record_hourly_rollup(
         return
     from backend.extensions import db as _db
 
-    bucket_index = _latency_bucket_index(LATENCY_BUCKET_BOUNDS_MS, latency_ms)
-    buckets = _init_latency_buckets(LATENCY_BUCKET_BOUNDS_MS)
-    buckets[bucket_index] = 1
+    agg = HourlyAggregate(_init_latency_buckets(LATENCY_BUCKET_BOUNDS_MS))
+    agg.add(
+        bounds=LATENCY_BUCKET_BOUNDS_MS,
+        latency_ms=latency_ms,
+        request_bytes=request_bytes,
+        response_bytes=response_bytes,
+    )
     try:
         _commit_rollup_pending(
             db=_db,
             model=model,
             key_columns=key_columns,
-            latency_bucket_bounds=LATENCY_BUCKET_BOUNDS_MS,
-            pending={
-                key: HourlyRollupAggregate(
-                    count=1,
-                    total_ms=latency_ms,
-                    max_ms=latency_ms,
-                    buckets=buckets,
-                    request_bytes=request_bytes,
-                    response_bytes=response_bytes,
-                )
-            },
+            pending={key: agg},
         )
     except SQLAlchemyError:
         _db.session.rollback()

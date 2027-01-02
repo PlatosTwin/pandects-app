@@ -4788,7 +4788,7 @@
           {
             "in": "query",
             "name": "tag_ids",
-            "description": "Comma-separated tag ids.",
+            "description": "Comma-separated tag ids, at most 20. A favorite must have all of them.",
             "schema": {
               "type": "string"
             },
@@ -10047,6 +10047,7 @@
           },
           "xml": {
             "type": "string",
+            "description": "The first words of the section text, in one XML element without inner tags.",
             "nullable": true
           },
           "article_title": {

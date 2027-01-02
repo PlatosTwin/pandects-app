@@ -30,7 +30,10 @@ __all__ = [
     "_utc_now_naive",
     "UsageEvent",
     "AccessContextLike",
+    "HourlyAggregate",
+    "MAX_BYTES",
     "build_usage_event",
+    "_merge_hourly_row",
     "_increment_daily_usage",
     "_persist_usage_event",
 ]
@@ -48,8 +51,9 @@ LATENCY_BUCKET_BOUNDS_MS = (25, 50, 100, 250, 500, 1000, 2000, 5000, 10000)
 # likes, and each path would add a row to the usage tables.
 UNMATCHED_ROUTE = "(unmatched)"
 _METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
-# The largest number that the byte columns of api_request_events hold.
-_MAX_BYTES = 2**31 - 1
+# The largest number that the byte columns of api_request_events hold. A client can
+# declare any Content-Length, so the hourly counts use the same limit for one request.
+MAX_BYTES = 2**31 - 1
 
 
 def _api_route_template() -> str:
@@ -168,8 +172,8 @@ def build_usage_event(
     start = getattr(g, "request_start", None)
     if isinstance(start, (int, float)):
         elapsed_ms = max(0, int((time.perf_counter() - start) * 1000))
-    req_bytes_int = min(int(request.content_length or 0), _MAX_BYTES)
-    resp_bytes_int = min(int(response.content_length or 0), _MAX_BYTES)
+    req_bytes_int = min(int(request.content_length or 0), MAX_BYTES)
+    resp_bytes_int = min(int(response.content_length or 0), MAX_BYTES)
     ip_hash = _ip_hash(request_ip_address())
     sample_rate = _usage_event_sample_rate(
         status_code, sample_rate_2xx=sample_rate_2xx, sample_rate_3xx=sample_rate_3xx
@@ -194,6 +198,60 @@ def build_usage_event(
         include_request_event=include_request_event,
         country=request_country(),
     )
+
+
+@dataclass
+class HourlyAggregate:
+    """The requests of one hourly row that are not stored yet."""
+
+    buckets: list[int]
+    count: int = 0
+    total_ms: int = 0
+    max_ms: int = 0
+    request_bytes: int = 0
+    response_bytes: int = 0
+
+    def add(
+        self, *, bounds: tuple[int, ...], latency_ms: int, request_bytes: int, response_bytes: int
+    ) -> None:
+        self.count += 1
+        self.total_ms += latency_ms
+        self.max_ms = max(self.max_ms, latency_ms)
+        self.buckets[_latency_bucket_index(bounds, latency_ms)] += 1
+        self.request_bytes += request_bytes
+        self.response_bytes += response_bytes
+
+
+def _merge_hourly_row(
+    db: Any, model: Any, *, key: dict[str, object], row: Any, agg: HourlyAggregate
+) -> None:
+    """Add ``agg`` to ``row``, or to a new row for ``key`` when ``row`` is None.
+
+    The caller makes sure that no other writer changes the row at the same time.
+    """
+    if row is None:
+        db.session.add(
+            model(
+                **key,
+                count=agg.count,
+                total_ms=agg.total_ms,
+                max_ms=agg.max_ms,
+                latency_buckets=agg.buckets,
+                request_bytes=agg.request_bytes,
+                response_bytes=agg.response_bytes,
+            )
+        )
+        return
+    row.count = int(row.count) + agg.count
+    row.total_ms = int(row.total_ms) + agg.total_ms
+    row.max_ms = max(int(row.max_ms), agg.max_ms)
+    stored = row.latency_buckets
+    if not isinstance(stored, list) or len(stored) != len(agg.buckets):
+        stored = [0] * len(agg.buckets)
+    # A new list: SQLAlchemy does not see a change inside the list of a JSON column.
+    row.latency_buckets = [int(old) + new for old, new in zip(stored, agg.buckets)]
+    row.request_bytes = int(row.request_bytes) + agg.request_bytes
+    row.response_bytes = int(row.response_bytes) + agg.response_bytes
 
 
 def _increment_daily_usage(db: Any, model: Any, counts: dict[tuple[str, date], int]) -> None:
@@ -231,46 +289,22 @@ def _persist_usage_event(
     try:
         _increment_daily_usage(db, ApiUsageDaily, {(event.api_key_id, event.day): 1})
 
-        hourly = ApiUsageHourly.query.populate_existing().filter_by(
-            api_key_id=event.api_key_id,
-            hour=event.hour,
-            route=event.route,
-            method=event.method,
-            status_class=event.status_class,
-        ).first()
-        bucket_index = _latency_bucket_index(latency_bucket_bounds, event.latency_ms)
-        if hourly is None:
-            buckets = _init_latency_buckets(latency_bucket_bounds)
-            buckets[bucket_index] = 1
-            hourly = ApiUsageHourly(
-                api_key_id=event.api_key_id,
-                hour=event.hour,
-                route=event.route,
-                method=event.method,
-                status_class=event.status_class,
-                count=1,
-                total_ms=event.latency_ms,
-                max_ms=event.latency_ms,
-                latency_buckets=buckets,
-                request_bytes=event.request_bytes,
-                response_bytes=event.response_bytes,
-            )
-            db.session.add(hourly)
-        else:
-            hourly.count = int(hourly.count) + 1
-            hourly.total_ms = int(hourly.total_ms) + event.latency_ms
-            hourly.max_ms = max(int(hourly.max_ms), event.latency_ms)
-            buckets = hourly.latency_buckets
-            if not isinstance(buckets, list) or len(buckets) != len(latency_bucket_bounds) + 1:
-                buckets = _init_latency_buckets(latency_bucket_bounds)
-            else:
-                # Copy before mutating: reassigning the same list object to a
-                # JSON column is not detected as a change by SQLAlchemy.
-                buckets = list(buckets)
-            buckets[bucket_index] = int(buckets[bucket_index]) + 1
-            hourly.latency_buckets = buckets
-            hourly.request_bytes = int(hourly.request_bytes) + event.request_bytes
-            hourly.response_bytes = int(hourly.response_bytes) + event.response_bytes
+        key: dict[str, object] = {
+            "api_key_id": event.api_key_id,
+            "hour": event.hour,
+            "route": event.route,
+            "method": event.method,
+            "status_class": event.status_class,
+        }
+        agg = HourlyAggregate(_init_latency_buckets(latency_bucket_bounds))
+        agg.add(
+            bounds=latency_bucket_bounds,
+            latency_ms=event.latency_ms,
+            request_bytes=event.request_bytes,
+            response_bytes=event.response_bytes,
+        )
+        row = ApiUsageHourly.query.populate_existing().filter_by(**key).first()
+        _merge_hourly_row(db, ApiUsageHourly, key=key, row=row, agg=agg)
 
         if event.ip_hash is not None:
             existing_ip = ApiUsageDailyIp.query.filter_by(

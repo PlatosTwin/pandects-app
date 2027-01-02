@@ -50,7 +50,7 @@ import backend.services.usage_rollups as usage_rollups  # noqa: E402
 from backend.services import side_effects  # noqa: E402
 from backend.services.usage import (  # noqa: E402
     LATENCY_BUCKET_BOUNDS_MS,
-    HourlyRollupAggregate,
+    HourlyAggregate,
     HourlyRollupBuffer,
     UsageBuffer,
     UsageEvent,
@@ -307,6 +307,24 @@ class UsageCollectionTests(AuthDbTestCase):
             self.assertEqual(rows[0].request_bytes, 35)
             self.assertEqual(sum(rows[0].latency_buckets), 3)
 
+    def test_an_absurd_content_length_does_not_lose_the_other_rows(self) -> None:
+        normal, absurd = self._create_user(), self._create_user()
+        buffered = {"USAGE_LOG_BUFFER_ENABLED": "1", "USAGE_LOG_BUFFER_FLUSH_SECONDS": "3600"}
+        with patch.dict(os.environ, buffered):
+            for user_id, length in ((normal, 12), (absurd, 10**19)):
+                with self.app.test_request_context(
+                    "/v1/sections", environ_overrides={"CONTENT_LENGTH": str(length)}
+                ):
+                    record_web_session_usage(
+                        ctx=AccessContext(tier="user", user_id=user_id), response=Response()
+                    )
+            buffer = self.app.extensions.pop("web_usage_buffer")
+            buffer.flush()
+            buffer.stop()
+        with self.app.app_context():
+            stored = {row.user_id: row.request_bytes for row in WebUsageHourly.query.all()}
+        self.assertEqual(stored, {normal: 12, absurd: 2**31 - 1})
+
     def test_rollup_failures_log_under_the_usage_module_logger(self) -> None:
         ctx = AccessContext(tier="user", user_id="u1")
         failing = patch.object(
@@ -343,7 +361,7 @@ class UsageCollectionTests(AuthDbTestCase):
         buckets = _init_latency_buckets(LATENCY_BUCKET_BOUNDS_MS)
         buckets[0] = 1
         pending = {
-            key: HourlyRollupAggregate(
+            key: HourlyAggregate(
                 count=1,
                 total_ms=10,
                 max_ms=10,
@@ -373,7 +391,6 @@ class UsageCollectionTests(AuthDbTestCase):
                         "tool_name",
                         "status",
                     ),
-                    latency_bucket_bounds=LATENCY_BUCKET_BOUNDS_MS,
                     pending=pending,
                 )
             rows = McpUsageHourly.query.all()

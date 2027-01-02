@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
 from datetime import datetime, date, timedelta
 from threading import Event, Lock, Thread
 from collections.abc import Callable
@@ -18,8 +17,9 @@ from backend.services.usage_events import (
     MAX_HELD_EVENTS,
     _increment_daily_usage,
     _init_latency_buckets,
-    _latency_bucket_index,
+    _merge_hourly_row,
     _utc_now_naive,
+    HourlyAggregate,
     UsageEvent,
     AccessContextLike,
     build_usage_event,
@@ -29,26 +29,17 @@ from backend.services.usage_events import (
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "UsageHourlyAggregate",
     "FlushSnapshot",
     "UsageBuffer",
     "record_api_key_usage",
 ]
 
 
-@dataclass
-class UsageHourlyAggregate:
-    count: int
-    total_ms: int
-    max_ms: int
-    buckets: list[int]
-    request_bytes: int
-    response_bytes: int
-
+_HOURLY_KEY = ("api_key_id", "hour", "route", "method", "status_class")
 
 FlushSnapshot = tuple[
     dict[tuple[str, date], int],
-    dict[tuple[str, datetime, str, str, int], UsageHourlyAggregate],
+    dict[tuple[str, datetime, str, str, int], HourlyAggregate],
     dict[tuple[str, date], dict[str, str | None]],
     list[UsageEvent],
 ]
@@ -88,7 +79,7 @@ class UsageBuffer:
         self._stop_event = Event()
         self._last_flush = time.time()
         self._pending_daily: dict[tuple[str, date], int] = {}
-        self._pending_hourly: dict[tuple[str, datetime, str, str, int], UsageHourlyAggregate] = {}
+        self._pending_hourly: dict[tuple[str, datetime, str, str, int], HourlyAggregate] = {}
         self._pending_ips: dict[tuple[str, date], dict[str, str | None]] = {}
         self._pending_events: list[UsageEvent] = []
         self._pending_count = 0
@@ -110,27 +101,16 @@ class UsageBuffer:
                 event.method,
                 event.status_class,
             )
-            bucket_index = _latency_bucket_index(self._latency_bucket_bounds, event.latency_ms)
             hourly = self._pending_hourly.get(hourly_key)
             if hourly is None:
-                buckets = _init_latency_buckets(self._latency_bucket_bounds)
-                buckets[bucket_index] = 1
-                hourly = UsageHourlyAggregate(
-                    count=1,
-                    total_ms=event.latency_ms,
-                    max_ms=event.latency_ms,
-                    buckets=buckets,
-                    request_bytes=event.request_bytes,
-                    response_bytes=event.response_bytes,
-                )
+                hourly = HourlyAggregate(_init_latency_buckets(self._latency_bucket_bounds))
                 self._pending_hourly[hourly_key] = hourly
-            else:
-                hourly.count += 1
-                hourly.total_ms += event.latency_ms
-                hourly.max_ms = max(hourly.max_ms, event.latency_ms)
-                hourly.buckets[bucket_index] += 1
-                hourly.request_bytes += event.request_bytes
-                hourly.response_bytes += event.response_bytes
+            hourly.add(
+                bounds=self._latency_bucket_bounds,
+                latency_ms=event.latency_ms,
+                request_bytes=event.request_bytes,
+                response_bytes=event.response_bytes,
+            )
 
             if event.ip_hash:
                 ip_key = (event.api_key_id, event.day)
@@ -200,68 +180,23 @@ class UsageBuffer:
             try:
                 _increment_daily_usage(self._db, self._ApiUsageDaily, daily)
 
-                hourly_existing: dict[tuple[str, datetime, str, str, int], Any] = {}
-                hourly_keys = list(hourly.keys())
-                if hourly_keys:
-                    existing_hourly_rows = (
-                        self._ApiUsageHourly.query.populate_existing().filter(
-                            tuple_(
-                                self._ApiUsageHourly.api_key_id,
-                                self._ApiUsageHourly.hour,
-                                self._ApiUsageHourly.route,
-                                self._ApiUsageHourly.method,
-                                self._ApiUsageHourly.status_class,
-                            ).in_(hourly_keys)
-                        ).all()
-                    )
+                hourly_existing: dict[tuple[object, ...], Any] = {}
+                if hourly:
+                    key_attrs = [getattr(self._ApiUsageHourly, name) for name in _HOURLY_KEY]
                     hourly_existing = {
-                        (
-                            row.api_key_id,
-                            row.hour,
-                            row.route,
-                            row.method,
-                            row.status_class,
-                        ): row
-                        for row in existing_hourly_rows
+                        tuple(getattr(row, name) for name in _HOURLY_KEY): row
+                        for row in self._ApiUsageHourly.query.populate_existing()
+                        .filter(tuple_(*key_attrs).in_(list(hourly)))
+                        .all()
                     }
-                for (api_key_id, hour, route, method, status_class), agg in hourly.items():
-                    row = hourly_existing.get(
-                        (api_key_id, hour, route, method, status_class)
+                for key, agg in hourly.items():
+                    _merge_hourly_row(
+                        self._db,
+                        self._ApiUsageHourly,
+                        key=dict(zip(_HOURLY_KEY, key)),
+                        row=hourly_existing.get(key),
+                        agg=agg,
                     )
-                    if row is None:
-                        self._db.session.add(
-                            self._ApiUsageHourly(
-                                api_key_id=api_key_id,
-                                hour=hour,
-                                route=route,
-                                method=method,
-                                status_class=status_class,
-                                count=agg.count,
-                                total_ms=agg.total_ms,
-                                max_ms=agg.max_ms,
-                                latency_buckets=agg.buckets,
-                                request_bytes=agg.request_bytes,
-                                response_bytes=agg.response_bytes,
-                            )
-                        )
-                    else:
-                        row.count = int(row.count) + agg.count
-                        row.total_ms = int(row.total_ms) + agg.total_ms
-                        row.max_ms = max(int(row.max_ms), agg.max_ms)
-                        buckets = row.latency_buckets
-                        if not isinstance(buckets, list) or len(buckets) != len(agg.buckets):
-                            buckets = _init_latency_buckets(self._latency_bucket_bounds)
-                        else:
-                            # Copy before mutating: reassigning the same list
-                            # object to a JSON column is not detected as a
-                            # change by SQLAlchemy, so merged buckets would
-                            # silently fail to persist.
-                            buckets = list(buckets)
-                        for idx, value in enumerate(agg.buckets):
-                            buckets[idx] = int(buckets[idx]) + int(value)
-                        row.latency_buckets = buckets
-                        row.request_bytes = int(row.request_bytes) + agg.request_bytes
-                        row.response_bytes = int(row.response_bytes) + agg.response_bytes
 
                 pending_ip_entries = [
                     (api_key_id, day, ip_hash, country)

@@ -2580,6 +2580,7 @@ export interface components {
             standard_id_labels: {
                 [key: string]: string;
             };
+            /** @description The first words of the section text, in one XML element without inner tags. */
             xml: string | null;
             article_title: string | null;
             section_title: string | null;
@@ -4608,7 +4609,7 @@ export interface operations {
                 /** @description Restrict item_type=excerpt to one agreement. */
                 excerpt_agreement_uuid?: string;
                 project_id?: string;
-                /** @description Comma-separated tag ids. */
+                /** @description Comma-separated tag ids, at most 20. A favorite must have all of them. */
                 tag_ids?: string;
             };
             header?: never;

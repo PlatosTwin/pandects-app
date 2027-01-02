@@ -13,10 +13,13 @@ results on a database error instead of failing the request.
 
 from __future__ import annotations
 
+import json
+import re
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
+from html import escape
 from typing import Any, cast
 
 from marshmallow import Schema
@@ -28,6 +31,7 @@ from backend.models.main_db import clause_section_join_condition, year_from_fili
 from backend.core.deps import AccessContextProtocol, UserLikeProtocol
 from backend.core.runtime_utils import utc_isoformat
 from backend.services.agreements.metadata import to_float_or_none
+from backend.services.snippets import strip_xml_snippet
 from backend.services.taxonomy_service import standard_id_labels
 
 DEFAULT_PROJECT_NAME = "Scratchpad"
@@ -78,7 +82,11 @@ class NoteConflictError(Exception):
 MAX_FAVORITES = 5_000
 MAX_PROJECTS = 200
 MAX_TAGS = 500
-MAX_SAVED_CHARACTERS = 10_000_000
+# Of notes and excerpts as JSON, which is what the page loads: a control character takes six bytes.
+MAX_SAVED_BYTES = 10_000_000
+# Of all favorites together: tags on favorites, and places of favorites in projects.
+MAX_TAG_ASSIGNMENTS = 20_000
+MAX_PROJECT_ASSIGNMENTS = 20_000
 
 
 def _refuse_over_limit(model: Any, *, user_id: str, limit: int, things: str) -> None:
@@ -92,17 +100,74 @@ def _refuse_too_much_text(deps: FavoritesDeps, *, user_id: str) -> None:
     session = db_session(deps)
     session.flush()
     favorite = cast(Any, deps.Favorite)
+    sqlite = session.get_bind(mapper=favorite).dialect.name == "sqlite"
+    note_json = func.json_quote(favorite.note) if sqlite else sql_cast(func.to_json(favorite.note), Text)
     notes, contexts = (
         session.query(
-            func.coalesce(func.sum(func.length(favorite.note)), 0),
-            func.coalesce(func.sum(func.length(sql_cast(favorite.context, Text))), 0),
+            func.coalesce(func.sum(func.octet_length(note_json)), 0),
+            func.coalesce(func.sum(func.octet_length(sql_cast(favorite.context, Text))), 0),
         )
         .filter(favorite.user_id == user_id)
         .one()
     )
-    if int(notes) + int(contexts) > MAX_SAVED_CHARACTERS:
+    if int(notes) + int(contexts) > MAX_SAVED_BYTES:
         session.rollback()
         raise FavoritesError(409, "Your notes and excerpts are at the size limit. Delete some to add more.")
+
+
+def _refuse_too_many_assignments(
+    deps: FavoritesDeps, assignment: Any, *, user_id: str, limit: int, message: str
+) -> None:
+    session = db_session(deps)
+    session.flush()
+    favorite = cast(Any, deps.Favorite)
+    count = (
+        session.query(func.count())
+        .select_from(assignment)
+        .join(favorite, favorite.id == assignment.favorite_id)
+        .filter(favorite.user_id == user_id)
+        .scalar()
+    )
+    if count > limit:
+        session.rollback()
+        raise FavoritesError(409, message)
+
+
+def _refuse_too_many_tag_assignments(deps: FavoritesDeps, *, user_id: str) -> None:
+    """Undo the change in progress when it leaves too many tags on the favorites."""
+    _refuse_too_many_assignments(
+        deps,
+        deps.FavoriteTagAssignment,
+        user_id=user_id,
+        limit=MAX_TAG_ASSIGNMENTS,
+        message=(
+            f"All your favorites together can have up to {MAX_TAG_ASSIGNMENTS:,} tags. "
+            "Take tags off some to add more."
+        ),
+    )
+
+
+def _refuse_too_many_project_assignments(deps: FavoritesDeps, *, user_id: str) -> None:
+    """Undo the change in progress when it leaves the favorites in too many projects."""
+    _refuse_too_many_assignments(
+        deps,
+        deps.FavoriteProjectAssignment,
+        user_id=user_id,
+        limit=MAX_PROJECT_ASSIGNMENTS,
+        message=(
+            f"Your projects together can hold up to {MAX_PROJECT_ASSIGNMENTS:,} favorites. "
+            "Take favorites out of some projects to add more."
+        ),
+    )
+
+
+def _note_bytes(note: str | None) -> int:
+    return len(json.dumps(note or "", ensure_ascii=False).encode())
+
+
+def _saved_text_bytes(fav: Any) -> int:
+    context = "" if fav.context is None else json.dumps(fav.context)
+    return _note_bytes(fav.note) + len(context)
 
 
 def db_session(deps: FavoritesDeps) -> Any:
@@ -299,17 +364,19 @@ def load_projects_for_favorites(
 
 def ensure_favorite_project_assignment(
     deps: FavoritesDeps, *, favorite_id: str, project_id: str
-) -> None:
+) -> bool:
+    """Put the favorite in the project. False when it is there already."""
     assignment_model = cast(Any, deps.FavoriteProjectAssignment)
     existing = assignment_model.query.filter_by(
         favorite_id=favorite_id, project_id=project_id
     ).first()
     if existing is not None:
-        return
+        return False
     assignment = assignment_model()
     assignment.favorite_id = favorite_id
     assignment.project_id = project_id
     db_session(deps).add(assignment)
+    return True
 
 
 def _backfill_favorite_project_assignments(deps: FavoritesDeps, *, user_id: str) -> None:
@@ -410,13 +477,25 @@ def resolve_favorite_locations(
     return resolved
 
 
-def favorite_payloads(deps: FavoritesDeps, favorites: list[Any]) -> list[dict[str, object]]:
+def _favorite_locations_best_effort(
+    deps: FavoritesDeps, favorites: list[Any]
+) -> dict[tuple[str, str], FavoriteLocation]:
+    try:
+        return resolve_favorite_locations(deps, favorites=favorites)
+    except SQLAlchemyError:
+        return {}
+
+
+def favorite_payloads(
+    deps: FavoritesDeps,
+    favorites: list[Any],
+    *,
+    locations: dict[tuple[str, str], FavoriteLocation] | None = None,
+) -> list[dict[str, object]]:
     """Full favorite payloads, enriched best-effort with agreement, tags, and projects."""
     favorite_ids = [fav.id for fav in favorites]
-    try:
-        locations = resolve_favorite_locations(deps, favorites=favorites)
-    except SQLAlchemyError:
-        locations = {}
+    if locations is None:
+        locations = _favorite_locations_best_effort(deps, favorites)
     try:
         tag_map = load_tags_for_favorites(deps, favorite_ids=favorite_ids)
     except SQLAlchemyError:
@@ -485,10 +564,28 @@ def load_agreement_metadata(
     return out
 
 
+# The favorites page shows the first 25 words of a section. A request can name 500 sections,
+# each with 100,000 characters, so the database sends only the start of each.
+_SECTION_START_CHARACTERS = 4_000
+_SECTION_PREVIEW_CHARACTERS = 400
+# A page number, a tag or an entity that the cut left open at the end.
+_OPEN_END_RE = re.compile(r"(?:<page(?:UUID)?\b[^>]*(?<!/)>[^<]*(?:<[^>]*)?|<[^>]*|&[^;\s<]*)$")
+
+
+def _section_preview_xml(xml_start: object) -> str | None:
+    """The first words of a section as one XML element without inner tags."""
+    if not isinstance(xml_start, str):
+        return None
+    preview = strip_xml_snippet(
+        _OPEN_END_RE.sub("", xml_start), max_chars=_SECTION_PREVIEW_CHARACTERS
+    )
+    return f"<section>{escape(preview or '', quote=False)}</section>"
+
+
 def load_section_details(
     deps: FavoritesDeps, *, section_uuids: list[str]
 ) -> dict[str, dict[str, object]]:
-    """Batch-load the available section payloads for section favorites."""
+    """Batch-load what the favorites page shows of each available section."""
     if not section_uuids:
         return {}
     sections = cast(Any, deps.Sections)
@@ -497,7 +594,7 @@ def load_section_details(
         sections.agreement_uuid,
         sections.section_uuid,
         deps._coalesced_section_standard_ids().label("section_standard_ids"),
-        sections.xml_content,
+        func.substr(sections.xml_content, 1, _SECTION_START_CHARACTERS),
         sections.article_title,
         sections.section_title,
     ).all()
@@ -506,7 +603,7 @@ def load_section_details(
         agreement_uuid,
         section_uuid,
         section_standard_ids_raw,
-        xml_content,
+        xml_start,
         article_title,
         section_title,
     ) in rows:
@@ -516,7 +613,7 @@ def load_section_details(
             "section_uuid": section_uuid,
             "section_standard_id": section_standard_id,
             "standard_id_labels": standard_id_labels(section_standard_id),
-            "xml": xml_content,
+            "xml": _section_preview_xml(xml_start),
             "article_title": article_title,
             "section_title": section_title,
         }
@@ -648,6 +745,10 @@ def delete_project(
 
 
 # ── Favorites ─────────────────────────────────────────────────────────────
+# A full account holds 10 MB of text, so only this many favorites are in memory at once.
+_LIST_BATCH = 200
+
+
 def list_favorites(
     deps: FavoritesDeps,
     *,
@@ -656,8 +757,9 @@ def list_favorites(
     excerpt_agreement_uuid: str | None,
     project_id: str | None,
     tag_ids: list[str],
-) -> list[Any]:
-    """Favorites newest first, filtered by type, excerpt source, project, and ALL of ``tag_ids``."""
+) -> Iterator[dict[str, object]]:
+    """Favorite payloads, newest first, filtered by type, excerpt source, project,
+    and ALL of ``tag_ids``."""
     favorite = cast(Any, deps.Favorite)
     q = favorite.query.filter_by(user_id=user_id)
     if item_type:
@@ -672,28 +774,42 @@ def list_favorites(
             .filter(project_assignment.project_id == project_id)
         )
         q = q.filter(favorite.id.in_(sub))
-    tag_assignment = cast(Any, deps.FavoriteTagAssignment)
-    for tag_id in tag_ids:
-        sub = db_session(deps).query(tag_assignment.favorite_id).filter(
-            tag_assignment.tag_id == tag_id
+    if tag_ids:
+        tag_assignment = cast(Any, deps.FavoriteTagAssignment)
+        sub = (
+            db_session(deps)
+            .query(tag_assignment.favorite_id)
+            .filter(tag_assignment.tag_id.in_(tag_ids))
+            .group_by(tag_assignment.favorite_id)
+            .having(func.count() == len(set(tag_ids)))
         )
         q = q.filter(favorite.id.in_(sub))
-    return cast(list[Any], q.order_by(favorite.created_at.desc()).all())
+    newest_first = (favorite.created_at.desc(), favorite.id)
+    found = (
+        q.with_entities(favorite.id, favorite.item_type, favorite.item_uuid).order_by(*newest_first).all()
+    )
+    locations = _favorite_locations_best_effort(deps, found)
+    for start in range(0, len(found), _LIST_BATCH):
+        ids = [row.id for row in found[start : start + _LIST_BATCH]]
+        batch = favorite.query.filter(favorite.id.in_(ids)).order_by(*newest_first).all()
+        yield from favorite_payloads(deps, batch, locations=locations)
 
 
 def favorite_ids_by_item_uuid(
     deps: FavoritesDeps, *, user_id: str, item_type: str, item_uuids: list[str]
 ) -> dict[str, str]:
     favorite = cast(Any, deps.Favorite)
-    rows = cast(
-        list[Any],
-        favorite.query.filter(
+    rows = (
+        db_session(deps)
+        .query(favorite.item_uuid, favorite.id)
+        .filter(
             favorite.user_id == user_id,
             favorite.item_type == item_type,
             favorite.item_uuid.in_(item_uuids),
-        ).all(),
+        )
+        .all()
     )
-    return {row.item_uuid: row.id for row in rows}
+    return {item_uuid: favorite_id for item_uuid, favorite_id in rows}
 
 
 def upsert_favorite(
@@ -740,6 +856,7 @@ def upsert_favorite(
             fav = item.first()
             if fav is None:
                 raise
+    text_before = 0 if created else _saved_text_bytes(fav)
     if not created:
         if note is not None:
             fav.note = note
@@ -748,8 +865,9 @@ def upsert_favorite(
         if project_id:
             fav.project_id = project_id
         fav.updated_at = deps._utc_now()
-    ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id)
-    if note or context:
+    if ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id):
+        _refuse_too_many_project_assignments(deps, user_id=user_id)
+    if _saved_text_bytes(fav) > text_before:
         _refuse_too_much_text(deps, user_id=user_id)
     session.commit()
     return fav, created
@@ -793,11 +911,12 @@ def update_favorite(
             if project is None:
                 raise FavoritesError(404, "Project not found.")
             fav.project_id = project.id
-        ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id)
+        if ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=fav.project_id):
+            _refuse_too_many_project_assignments(deps, user_id=user_id)
     if "note" in data:
         note_val = data.get("note")
         note = note_val.strip() if isinstance(note_val, str) and note_val.strip() else None
-        grows = len(note or "") > len(fav.note or "")
+        grows = _note_bytes(note) > _note_bytes(fav.note)
         if "base_note" not in data:
             fav.note = note
         elif not _save_note_if_unchanged(
@@ -865,6 +984,7 @@ def bulk_copy_favorites(
     ]
     if missing:
         session.execute(insert(assignment), missing)
+        _refuse_too_many_project_assignments(deps, user_id=user_id)
     session.commit()
     return {"project_ids": project_ids, "favorite_ids": ids, "copied": len(ids)}
 
@@ -902,20 +1022,30 @@ def bulk_update_favorite_tags(
         ]
         if missing:
             session.execute(insert(assignment_model), missing)
+            _refuse_too_many_tag_assignments(deps, user_id=user_id)
     else:
         session.query(assignment_model).filter(
             assignment_model.favorite_id.in_(ids),
             assignment_model.tag_id.in_(valid_tag_ids),
         ).delete(synchronize_session=False)
     session.commit()
-    tag_map = load_tags_for_favorites(deps, favorite_ids=ids)
     return {
         "action": action,
         "tag_ids": valid_tag_ids,
         "favorite_ids": ids,
-        "tags_by_favorite": {favorite_id: tag_map.get(favorite_id, []) for favorite_id in ids},
         "updated": len(ids),
     }
+
+
+def iter_tags_by_favorite(
+    deps: FavoritesDeps, *, favorite_ids: list[str]
+) -> Iterator[tuple[str, list[dict[str, object]]]]:
+    """Each favorite with all its tags. Loads a batch at a time: an account can have 20,000 tags."""
+    for start in range(0, len(favorite_ids), _LIST_BATCH):
+        batch = favorite_ids[start : start + _LIST_BATCH]
+        tag_map = load_tags_for_favorites(deps, favorite_ids=batch)
+        for favorite_id in batch:
+            yield favorite_id, tag_map.get(favorite_id, [])
 
 
 def delete_favorite(deps: FavoritesDeps, *, user_id: str, favorite_id: str) -> None:
@@ -945,7 +1075,7 @@ def set_favorite_tags(
         valid_ids = _owned_tag_ids_exactly(deps, user_id=user_id, tag_ids=tag_ids)
     session = db_session(deps)
     assignment_model = cast(Any, deps.FavoriteTagAssignment)
-    session.query(assignment_model).filter_by(favorite_id=fav.id).delete(
+    removed = session.query(assignment_model).filter_by(favorite_id=fav.id).delete(
         synchronize_session=False
     )
     for tag_id in valid_ids:
@@ -953,6 +1083,8 @@ def set_favorite_tags(
         assignment.favorite_id = fav.id
         assignment.tag_id = tag_id
         session.add(assignment)
+    if len(valid_ids) > removed:
+        _refuse_too_many_tag_assignments(deps, user_id=user_id)
     fav.updated_at = deps._utc_now()
     session.commit()
     return fav
@@ -975,11 +1107,13 @@ def set_favorite_projects(
     if len(valid_ids) != len(set(project_ids)):
         raise FavoritesError(404, "One or more projects not found.")
     session = db_session(deps)
-    session.query(deps.FavoriteProjectAssignment).filter_by(favorite_id=fav.id).delete(
+    removed = session.query(deps.FavoriteProjectAssignment).filter_by(favorite_id=fav.id).delete(
         synchronize_session=False
     )
     for project_id in valid_ids:
         ensure_favorite_project_assignment(deps, favorite_id=fav.id, project_id=project_id)
+    if len(valid_ids) > removed:
+        _refuse_too_many_project_assignments(deps, user_id=user_id)
     if fav.project_id not in valid_ids:
         fav.project_id = valid_ids[0]
     fav.updated_at = deps._utc_now()
