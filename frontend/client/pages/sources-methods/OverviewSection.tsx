@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { DOCS_CHANGELOG_URL } from "@/components/navigation-links";
 import { SectionHeader } from "@/components/SectionHeader";
 import { ExternalLink } from "@/components/ui/external-link";
+import { textLinkClass } from "@/components/ui/text-link";
 
 export function OverviewSection() {
   return (
@@ -26,7 +27,7 @@ export function OverviewSection() {
             We started with the{" "}
             <ExternalLink
               href="https://onlinelibrary.wiley.com/doi/10.1111/jels.12410"
-              className="text-primary underline underline-offset-2"
+              className={textLinkClass}
             >
               DMA Corpus
             </ExternalLink>
@@ -46,15 +47,15 @@ export function OverviewSection() {
       <p className="prose-copy">
         Changes in agreement counts and prices around 2021 can reflect the change
         in selection. For an exact breakdown, use <code>agreements.source</code>{" "}
-        in the <Link to="/bulk-data" className="text-primary underline underline-offset-2">bulk data</Link>{" "}
+        in the <Link to="/bulk-data" className={textLinkClass}>bulk data</Link>{" "}
         to distinguish <code>dma</code> from <code>edgar</code>.
       </p>
       <p className="prose-copy">
-        The <Link to="/agreement-index" className="text-primary underline underline-offset-2">Agreement index</Link>{" "}
+        The <Link to="/agreement-index" className={textLinkClass}>Agreement index</Link>{" "}
         shows coverage by filing year and processing status. Record the
         release version you use. Later releases can add older filings,
         correct metadata, or change labels. See the{" "}
-        <ExternalLink href={DOCS_CHANGELOG_URL} className="text-primary underline underline-offset-2">
+        <ExternalLink href={DOCS_CHANGELOG_URL} className={textLinkClass}>
           dataset changelog
         </ExternalLink>{" "}
         for changes between releases.

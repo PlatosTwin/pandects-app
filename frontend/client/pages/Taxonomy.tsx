@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import { textLinkClass } from "@/components/ui/text-link";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -382,7 +383,7 @@ export default function Taxonomy() {
       description={
         <>
           Browse {currentTab === "tax" ? "tax" : "M&A"} clause families and their standard IDs. Counts cover only labeled agreements.{" "}
-          <ExternalLink href={endpointDocsUrl} className="text-primary hover:underline underline-offset-4" title={endpointPath}>
+          <ExternalLink href={endpointDocsUrl} className={textLinkClass} title={endpointPath}>
             Taxonomy API
           </ExternalLink>
         </>
