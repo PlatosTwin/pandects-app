@@ -135,6 +135,7 @@ from backend.core.hooks import (
     set_security_headers as _set_security_headers_core,
 )
 from backend.core.runtime_utils import (
+    RequestSafeJSONProvider,
     load_json as _core_load_json,
     load_query as _core_load_query,
     utc_now as _utc_now,
@@ -216,6 +217,7 @@ _record_account_login_success = _rate_limit.record_account_login_success
 _account_login_key = _rate_limit.account_login_key
 _account_code_attempt = _rate_limit.account_code_attempt
 _count_verification_mail_request = _rate_limit.count_verification_mail_request
+_count_password_reset_request = _rate_limit.count_password_reset_request
 
 _api_key_last_used_touch_state = _api_keys.api_key_last_used_touch_state
 _lookup_api_key = _api_keys.lookup_api_key
@@ -229,6 +231,9 @@ _require_verified_user = _access.require_verified_user
 _send_signup_notification_email = _notifications.send_signup_notification_email
 _send_welcome_email = _notifications.send_welcome_email
 _send_account_exists_email = _notifications.send_account_exists_email
+_send_api_key_created_email = _notifications.send_api_key_created_email
+_send_password_changed_email = _notifications.send_password_changed_email
+_send_sign_in_method_added_email = _notifications.send_sign_in_method_added_email
 _send_flag_notification_email = _notifications.send_flag_notification_email
 _is_agreement_section_eligible = _notifications.is_agreement_section_eligible
 
@@ -414,6 +419,7 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _record_account_login_success=_record_account_login_success,
         _account_code_attempt=_account_code_attempt,
         _count_verification_mail_request=_count_verification_mail_request,
+        _count_password_reset_request=_count_password_reset_request,
         _auth_is_mocked=_auth_is_mocked,
         _auth_session_transport=_auth_session_transport,
         _authenticate_external_identity=_authenticate_external_identity_for_routes,
@@ -443,6 +449,9 @@ def _build_route_deps() -> tuple[SectionsDeps, AgreementsDeps, ReferenceDataDeps
         _send_signup_notification_email=_send_signup_notification_email,
         _send_welcome_email=_send_welcome_email,
         _send_account_exists_email=_send_account_exists_email,
+        _send_api_key_created_email=_send_api_key_created_email,
+        _send_password_changed_email=_send_password_changed_email,
+        _send_sign_in_method_added_email=_send_sign_in_method_added_email,
         _set_auth_cookies=_set_auth_cookies,
         _set_csrf_cookie=_set_csrf_cookie,
         _status_response=_status_response,
@@ -613,6 +622,7 @@ def _register_app(target_app: Flask) -> None:
 
 def create_app(*, config_overrides: dict[str, object] | None = None) -> Flask:
     target_app = Flask(__name__)
+    target_app.json = RequestSafeJSONProvider(target_app)
     _configure_app(target_app, config_overrides=config_overrides)
     _assert_zitadel_notification_signing_key_configured()
     _register_app(target_app)

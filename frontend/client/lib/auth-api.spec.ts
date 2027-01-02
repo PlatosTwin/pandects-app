@@ -115,6 +115,12 @@ const CASES: Case[] = [
     },
   },
   {
+    name: "signOutEverywhere",
+    call: (a) => a.signOutEverywhere(),
+    url: "v1/auth/logout/everywhere",
+    method: "POST",
+  },
+  {
     name: "deleteAccount",
     call: (a) => a.deleteAccount({ confirm: "Delete" }),
     url: "v1/auth/account/delete",
@@ -196,11 +202,12 @@ const CASES: Case[] = [
       a.completeZitadelWebsiteAuth({
         intent_id: "i",
         intent_token: "t",
+        state: "s",
         user_id: "u",
       }),
     url: "v1/auth/zitadel/complete",
     method: "POST",
-    body: { intent_id: "i", intent_token: "t", user_id: "u" },
+    body: { intent_id: "i", intent_token: "t", state: "s", user_id: "u" },
   },
   {
     name: "finalizeZitadelWebsiteAuth",

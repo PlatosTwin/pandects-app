@@ -52,11 +52,9 @@ export default function AuthZitadelCallback() {
         // After the first await, this history entry could belong to another page.
         window.history.replaceState(window.history.state, document.title, window.location.pathname);
         const oauthError = params.get("error");
-        const oauthDescription = params.get("error_description");
         if (oauthError) {
-          throw new Error(
-            oauthError === "access_denied" ? "You canceled the sign-in." : oauthDescription || NOT_FINISHED,
-          );
+          // Anyone can write a link to this page, so its error_description is not shown.
+          throw new Error(oauthError === "access_denied" ? "You canceled the sign-in." : NOT_FINISHED);
         }
         const code = params.get("code");
         const callbackState = params.get("state");
@@ -81,6 +79,8 @@ export default function AuthZitadelCallback() {
               ? await completeZitadelWebsiteAuth({
                   intent_id: intentId!,
                   intent_token: intentToken!,
+                  // The API refuses an intent without the state from the start of this sign-in.
+                  ...(callbackState ? { state: callbackState } : {}),
                   ...(userId ? { user_id: userId } : {}),
                 })
               : await completeZitadelWebsiteAuth({

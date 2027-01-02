@@ -16,6 +16,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from backend.services.usage_events import (
     LATENCY_BUCKET_BOUNDS_MS,
+    MAX_HELD_EVENTS,
+    _api_method,
     _api_route_template,
     _init_latency_buckets,
     _latency_bucket_index,
@@ -187,6 +189,8 @@ class HourlyRollupBuffer:
     ) -> None:
         bucket_index = _latency_bucket_index(self._latency_bucket_bounds, latency_ms)
         with self._lock:
+            if self._pending_count >= MAX_HELD_EVENTS:
+                return
             agg = self._pending.get(key)
             if agg is None:
                 buckets = _init_latency_buckets(self._latency_bucket_bounds)
@@ -230,8 +234,10 @@ class HourlyRollupBuffer:
                     latency_bucket_bounds=self._latency_bucket_bounds,
                     pending=pending,
                 )
-            except SQLAlchemyError:
+            except Exception:
+                # Nothing may end this thread: the counts would then stay in memory.
                 self._db.session.rollback()
+                logging.getLogger("backend.services.usage").warning("usage_rollup_flush_failed", exc_info=True)
 
     def stop(self) -> None:
         self._stop_event.set()
@@ -403,9 +409,6 @@ def record_web_session_usage(
         return
     if path.startswith("/v1/auth/") or path.startswith("/v1/page-views"):
         return
-    route = _api_route_template()
-    if route is None:
-        return
     now = _utc_now_naive()
     elapsed_ms = 0
     start = getattr(g, "request_start", None)
@@ -416,8 +419,8 @@ def record_web_session_usage(
     key = (
         user_id,
         now.replace(minute=0, second=0, microsecond=0),
-        route[:256],
-        request.method[:8],
+        _api_route_template(),
+        _api_method(),
         int(response.status_code) // 100,
     )
     try:

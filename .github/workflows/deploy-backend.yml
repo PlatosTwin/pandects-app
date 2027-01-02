@@ -29,6 +29,7 @@ jobs:
 
   deploy:
     needs: quality
+    environment: production
     runs-on: ubuntu-latest
 
     steps:

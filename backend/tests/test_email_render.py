@@ -3,6 +3,7 @@ import stat
 import tempfile
 import time
 import unittest
+from html import escape
 from pathlib import Path
 from unittest import mock
 
@@ -24,6 +25,7 @@ class RenderReactEmailTemplateTests(unittest.TestCase):
     """Runs the real subprocess path with a shell script standing in for tsx."""
 
     def setUp(self) -> None:
+        self.enterContext(mock.patch.dict(email_runtime._rendered_emails, clear=True))
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.emails_dir = Path(self._tmp.name)
@@ -66,8 +68,31 @@ class RenderReactEmailTemplateTests(unittest.TestCase):
         self.assertEqual(self._render(), ("<html>h</html>", "t"))
         self.assertEqual(
             stdin_file.read_text(encoding="utf-8").splitlines(),
-            ['{"VERIFY_URL": "https://example.com/v"}', "verify-email"],
+            ['{"VERIFY_URL": "https://email-link.invalid/VERIFY_URL"}', "verify-email"],
         )
+
+    def test_the_second_email_of_a_kind_starts_no_process_and_has_its_own_link(self) -> None:
+        self._fake_tsx(
+            f'echo run >> "{self.pid_file}"\n'
+            """echo '{"html": "<a href=\\"https://email-link.invalid/VERIFY_URL\\">x</a>","""
+            """ "text": "Go to https://email-link.invalid/VERIFY_URL"}'"""
+        )
+        for code in ("one", 'two"><script>'):
+            html, text = email_runtime.render_react_email_template(
+                template_name="verify-email", props={"VERIFY_URL": f"https://example.com/v?a=1&code={code}"}
+            )
+            self.assertEqual(text, f"Go to https://example.com/v?a=1&code={code}")
+            self.assertEqual(html, f'<a href="https://example.com/v?a=1&amp;code={escape(code)}">x</a>')
+        self.assertEqual(self.pid_file.read_text(encoding="utf-8"), "run\n")
+
+    def test_one_render_runs_at_a_time(self) -> None:
+        self._fake_tsx("""echo '{"html": "<p>h</p>", "text": "t"}'""")
+        with (
+            mock.patch.object(email_runtime, "_EMAIL_RENDER_WAIT_SECONDS", 0.01),
+            email_runtime._render_turn,
+        ):
+            self._assert_503()
+        self.assertEqual(self._render(), ("<p>h</p>", "t"))
 
     def test_render_output_that_is_not_json_aborts_with_503(self) -> None:
         self._fake_tsx("echo '<html>old output</html>'")

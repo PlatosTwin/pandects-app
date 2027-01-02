@@ -98,9 +98,10 @@ class PendingSignInTests(AuthFlowTestCase):
 
     def test_failed_tries_lock_a_pending_account(self) -> None:
         mail = Browser(self).sign_up_and_get_email(_PASSWORD)
+        guesser = Browser(self)
         for _ in range(rate_limit.ACCOUNT_LOGIN_FAILURE_LIMIT):
-            self._assert_refused(self._sign_in(_WRONG_PASSWORD))
-        locked = self._sign_in(_PASSWORD)
+            self._assert_refused(guesser.sign_in(_WRONG_PASSWORD))
+        locked = guesser.sign_in(_PASSWORD)
         self.assertEqual((locked.status_code, locked.get_json()["error"]), (429, "rate_limited"))
 
         # The lock is for passwords. The emailed link still works.

@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any, Protocol, cast
 
+from marshmallow import ValidationError
 from sqlalchemy import and_, asc, desc, false
+from sqlalchemy.exc import DatabaseError
 from sqlalchemy.sql.elements import ColumnElement
 
+from backend.core.fulltext_slots import sort_slot
 from backend.core.pagination import clamp_page_size, search_max_page_size
 from backend.services.agreements.listing import served_agreements_query
 from backend.services.filtering import (
@@ -27,7 +31,13 @@ from backend.core.deps import (
 )
 from backend.services.search_counts import build_search_count_cache_key
 from backend.services.taxonomy_service import names_tax_representation
-from backend.services.text_search_plans import budgeted_exact_count, budgeted_page_total
+from backend.services.text_search_plans import (
+    PAGE_TOO_SLOW_MESSAGE,
+    budgeted_exact_count,
+    budgeted_page_total,
+    is_statement_timeout_error,
+)
+from backend.core.text_search import TEXT_SEARCH_MAX_STATEMENT_SECONDS
 from backend.schemas.tax_clauses import TaxClausesArgsPayload
 from backend.core.runtime_utils import pagination_metadata, row_mapping_as_dict
 
@@ -52,6 +62,7 @@ class _Query(Protocol):
     def filter(self, *args: object) -> "_Query": ...
     def order_by(self, *args: object) -> "_Query": ...
     def distinct(self) -> "_Query": ...
+    def execution_options(self, **options: object) -> "_Query": ...
     def offset(self, n: int) -> "_Query": ...
     def limit(self, n: int) -> "_Query": ...
     def all(self) -> list[object]: ...
@@ -163,7 +174,16 @@ def run_tax_clauses(
         )
 
     offset = (page - 1) * page_size
-    page_rows = q.offset(offset).limit(page_size + 1).all()
+    page_query = q.execution_options(max_statement_time=TEXT_SEARCH_MAX_STATEMENT_SECONDS)
+    try:
+        # No index can serve the other orders.
+        with nullcontext() if sort_by == "year" else sort_slot(db.engine):
+            page_rows = page_query.offset(offset).limit(page_size + 1).all()
+    except DatabaseError as exc:
+        if not is_statement_timeout_error(exc):
+            raise
+        db.session.rollback()
+        raise ValidationError({"page": [PAGE_TOO_SLOW_MESSAGE]}) from exc
     has_next = len(page_rows) > page_size
     item_rows = page_rows[:page_size]
 

@@ -18,7 +18,7 @@ from sqlalchemy.engine import Connection
 
 from etl.agent.review import CONTRACTS
 from etl.agent.review import deal_details as D
-from etl.agent.review.base import ReviewDir, ReviewLog, SkipApply, run_judge, run_prepare, validate
+from etl.agent.review.base import ReviewDir, ReviewLog, SkipApply, Validation, run_judge, run_prepare, validate
 from etl.agent.state import AgreementState
 from etl.utils.tx_metadata_sql import NULL_REASONS_KEY
 from etl.domain.i_tx_metadata_schema import TX_METADATA_INSTRUCTIONS_WEB_SEARCH
@@ -31,6 +31,7 @@ U3 = "33333333-3333-3333-3333-333333333333"
 U4 = "44444444-4444-4444-4444-444444444444"
 URL = "https://www.sec.gov/Archives/edgar/data/1/ex2-1.htm"
 MODEL = "claude-opus-5-6"
+OTHER_URL = "https://www.sec.gov/Archives/edgar/data/2/ex2-1.htm"
 PR = "https://www.sec.gov/Archives/edgar/data/1/ex99-1.htm"
 
 
@@ -64,6 +65,8 @@ def _manifest(uuid: str = U1, **item: Any) -> dict[str, Any]:
     values: dict[str, Any] = {
         "filing_date": "2026-12-03",
         "url": URL,
+        "secondary_filing_url": None,
+        "saved_text": False,
         "empty_fields": list(D.FIELDS),
         "metadata": 0,
         "price_sections": 1,
@@ -230,6 +233,7 @@ class PrepareTests(_TempDir):
             "deal_type": "merger",
             "filing_date": date(2026, 10, 28),
             "url": URL,
+            "secondary_filing_url": OTHER_URL,
             "metadata": 0,
             **{column: None for column in D.PARAM_COLUMNS.values()},
             "announce_date": date(2026, 10, 27),
@@ -241,8 +245,10 @@ class PrepareTests(_TempDir):
             {"agreement_uuid": U1, "section_title": "8.3 Termination Fee", "xml_content": "<p>fee</p>"},
         ]
         page = {"agreement_uuid": U1, "page_order": 0, "label": "front_matter", "processed_page_content": "AGREEMENT"}
+        saved = [{"agreement_uuid": U1, "saved_text": t} for t in ("AGREEMENT", None, "\u201c$25.00\u201d in cash")]
         conn = _conn(
             {
+                "AS saved_text": FakeResult(saved),
                 "FROM pdx.sections": FakeResult(sections),
                 "page_rank": FakeResult([page]),
                 "FROM pdx.agreements WHERE": FakeResult([agreement]),
@@ -258,6 +264,10 @@ class PrepareTests(_TempDir):
         self.assertNotIn("announce_date", item["empty_fields"])
         self.assertIn("consideration_type", item["empty_fields"])
         self.assertEqual(item["price_sections"], 1)
+        self.assertEqual((item["saved_text"], item["secondary_filing_url"]), (True, OTHER_URL))
+        self.assertEqual(
+            self.rdir.input_path(U1, ".txt").read_text(encoding="utf-8"), "AGREEMENT\n\n\u201c$25.00\u201d in cash"
+        )
         text = self.rdir.input_path(U1).read_text()
         self.assertIn("target: Target Corp.", text)
         self.assertIn(URL, text)
@@ -272,6 +282,8 @@ class PrepareTests(_TempDir):
         self.assertIn("Never print the User-Agent value", brief)
         self.assertNotIn("@", brief.split("## Safety rules")[1].split("## Files")[0].replace("`", ""))
         self.assertIn("public data dump", brief)
+        self.assertIn("copied from the source word for word. It never holds your own words", brief)
+        self.assertIn("Capital letters must match", brief)
         self.assertNotIn("{{", brief)
         self.assertTrue(all("SELECT" in s.upper() for s in conn.executed_sql))
 
@@ -283,6 +295,7 @@ class PrepareTests(_TempDir):
             "deal_type": "merger",
             "filing_date": date(2026, 10, 28),
             "url": URL,
+            "secondary_filing_url": OTHER_URL,
             "metadata": 0,
             **{column: None for column in D.PARAM_COLUMNS.values()},
             "announce_date": date(2026, 10, 26),
@@ -298,6 +311,7 @@ class PrepareTests(_TempDir):
             {
                 "FROM pdx.sections": FakeResult(),
                 "page_rank": FakeResult(),
+                "AS saved_text": FakeResult(),
                 "FROM pdx.agreements WHERE": FakeResult([agreement]),
                 "information_schema.tables": FakeResult([(1,)]),
                 "FROM pdx.agent_review_log": FakeResult(log),
@@ -332,6 +346,7 @@ class PrepareTests(_TempDir):
             "deal_type": "merger",
             "filing_date": date(2026, 10, 28),
             "url": URL,
+            "secondary_filing_url": OTHER_URL,
             "metadata": 0,
             **{column: None for column in D.PARAM_COLUMNS.values()},
             "announce_date": date(2026, 10, 26),
@@ -343,6 +358,7 @@ class PrepareTests(_TempDir):
             {
                 "FROM pdx.sections": FakeResult(),
                 "page_rank": FakeResult(),
+                "AS saved_text": FakeResult(),
                 "FROM pdx.agreements WHERE": FakeResult([agreement]),
                 "information_schema.tables": FakeResult([(0,)]),
             }
@@ -505,6 +521,87 @@ class ValidateTests(_TempDir):
         result = validate(C, self.rdir, manifest)
         self.assertEqual(sorted(result.accepted), [U1])
         self.assertEqual(result.missing, [U2])
+
+    def _validate(self, out: dict[str, Any], saved_text: str | None, **item: Any) -> Validation:
+        """Validate one answer in a folder that `prepare` wrote with `saved_text`."""
+        _ = self.rdir.output_path(U1).write_text(json.dumps(out))
+        if saved_text is not None:
+            _ = self.rdir.input_path(U1, ".txt").write_text(saved_text, encoding="utf-8")
+        return validate(C, self.rdir, _manifest(saved_text=saved_text is not None, **item))
+
+    def test_a_quote_from_the_agreement_must_be_in_its_saved_text(self) -> None:
+        saved = "each share is converted into\nthe right to receive \u201c$25.00\u201d in cash, without interest.\n12\nThe Buyer"
+        out = _output()
+        price, target, *others = out["metadata_sources"]["citations"]
+        price |= {"url": URL, "excerpt": 'the right to receive "$25.00" in cash ... The Buyer.', "quote_check": "mine"}
+        # The second filing of the same agreement, with other parts of the address that do not matter.
+        target |= {"url": "http://sec.gov/Archives/edgar/data/2/EX2-1.htm#p3", "excerpt": "without interest"}
+        result = self._validate(out, saved, secondary_filing_url=OTHER_URL)
+        self.assertEqual((result.rejected, result.notes), ({}, {}))
+        citations = result.accepted[U1]["answer"]["metadata_sources"]["citations"]
+        self.assertEqual([c["quote_check"] for c in citations], ["exact", "exact", *["no saved copy"] * len(others)])
+
+        target["excerpt"] = "without interest ... no fund owns the target ... $26.00"
+        result = self._validate(out, saved, secondary_filing_url=OTHER_URL)
+        self.assertEqual(result.accepted, {})
+        self.assertEqual(len(result.rejected[U1]), 2)
+        self.assertIn(f"citations[1] ({target['field']})", result.rejected[U1][0])
+        self.assertIn('"no fund owns the target"', result.rejected[U1][0])
+        self.assertIn('"$26.00"', result.rejected[U1][1])
+        # The error says how to repair the quote.
+        for words in (f"Copy it from in/{U1}.txt", "capital letters", "quotation marks", '" ... " to pass a page number'):
+            self.assertIn(words, result.rejected[U1][0])
+
+    def test_every_edgar_address_of_the_filing_is_checked(self) -> None:
+        own = "https://www.sec.gov/Archives/edgar/data/1/000119312526000123/d1dex21.htm"
+        out = _output()
+        citations = out["metadata_sources"]["citations"]
+        same = (
+            "https://www.sec.gov/Archives/edgar/data/999/000119312526000123/d1dex21.htm",
+            "https://www.sec.gov/Archives/edgar/data/1/0001193125-26-000123/D1DEX21.htm?x=1#p2",
+            "https://www.sec.gov/ix?doc=/Archives/edgar/data/1/000119312526000123/d1dex21.htm",
+        )
+        other = (own.replace("000123/", "000124/"), own.replace("dex21", "dex991"))
+        for citation, url in zip(citations, (*same, *other), strict=False):
+            citation |= {"url": url, "source_type": "merger_agreement", "excerpt": "$25.00 in cash"}
+        result = self._validate(out, "$25.00 in cash", url=own)
+        checks = [c["quote_check"] for c in result.accepted[U1]["answer"]["metadata_sources"]["citations"]]
+        self.assertEqual(checks[:5], ["exact"] * 3 + ["no saved copy"] * 2)
+        # The two addresses of other documents say that they are the agreement: a warning each.
+        self.assertEqual(len(result.notes[U1]), 2)
+        for index, note in zip((3, 4), result.notes[U1], strict=True):
+            self.assertIn(f"warning: metadata_sources.citations[{index}]", note)
+            self.assertIn("not a filing of this agreement", note)
+
+    def test_without_a_saved_text_the_agreement_quote_is_marked_unchecked(self) -> None:
+        out = _output()
+        out["metadata_sources"]["citations"][0]["url"] = URL
+        result = self._validate(out, None)
+        citations = result.accepted[U1]["answer"]["metadata_sources"]["citations"]
+        self.assertEqual({c["quote_check"] for c in citations}, {"no saved copy"})
+
+    def test_a_folder_without_the_saved_text_is_refused(self) -> None:
+        _ = self.rdir.output_path(U1).write_text(json.dumps(_output()))
+        old = _manifest()
+        del old["items"][U1]["saved_text"]
+        for manifest in (old, _manifest(saved_text=True)):
+            result = validate(C, self.rdir, manifest)
+            self.assertIn("prepare a new folder", result.rejected[U1][0])
+
+    def test_an_unchecked_comment_gives_a_warning(self) -> None:
+        out = _output()
+        citation = out["metadata_sources"]["citations"][2]
+        citation["excerpt"] = "a leading maker of valves (NAICS 332)"
+        result = self._validate(out, None)
+        self.assertEqual(list(result.accepted), [U1])
+        (note,) = result.notes[U1]
+        self.assertIn(f"warning: metadata_sources.citations[2] ({citation['field']})", note)
+
+    def test_a_new_citation_needs_an_excerpt(self) -> None:
+        out = _output()
+        del out["metadata_sources"]["citations"][1]["excerpt"]
+        with self.assertRaisesRegex(ValueError, r"citations\[1\].excerpt must be a non-empty string"):
+            _ = C.validate_one(U1, out, _manifest())
 
 
 def _current(**overrides: Any) -> dict[str, Any]:
@@ -966,6 +1063,28 @@ class ApplyTests(unittest.TestCase):
         _ = self._apply(conn, _judgment())
         citations = self._stored(self._update(conn))["metadata_sources"]["citations"]
         self.assertEqual([c for c in citations if c["field"] == "target_pe"], [earlier])
+
+    def test_a_stored_citation_without_an_excerpt_covers_its_field(self) -> None:
+        bare = {k: v for k, v in _cite("target_public").items() if k != "excerpt"}
+        stored = [{**bare, "field": "target_public"}, {**bare, "field": "consideration_type"}]
+        current = _current(
+            metadata=1,
+            target_type="public",
+            transaction_consideration="cash",
+            metadata_sources=json.dumps({"metadata_sources": {"citations": stored, "notes": None}}),
+        )
+        # The judge quotes the same source for one of the two fields, and leaves the other to the stored citation.
+        out = _output(target_public=None)
+        conn = self._conn(current)
+        judgment = _judgment(out)
+        self.assertEqual(C.validate_inputs(U1, judgment, ReviewDir(Path("no-such-folder")), _manifest()), [])
+        _ = self._apply(conn, judgment)
+        params = self._update(conn)
+        self.assertEqual((params["target_type"], params["consideration"]), ("public", "cash"))
+        citations = self._stored(params)["metadata_sources"]["citations"]
+        self.assertEqual([c for c in citations if c["field"] == "target_public"], [stored[0]])
+        quoted = {**_cite("consideration_type"), "model": MODEL, "quote_check": "no saved copy"}
+        self.assertEqual([c for c in citations if c["field"] == "consideration_type"], [quoted, stored[1]])
 
     def test_values_the_builder_drops_get_a_reason(self) -> None:
         stored_sources = json.dumps(

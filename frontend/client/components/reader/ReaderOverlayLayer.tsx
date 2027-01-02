@@ -9,6 +9,7 @@ import { decodeXmlEntities } from "@/lib/text-utils";
 import { focusInText } from "./jump-focus";
 import {
   anchorKey,
+  breaksOff,
   declLocation,
   excerpt,
   inferredNumberNote,
@@ -58,7 +59,11 @@ interface ReaderOverlayLayerProps {
 
 export function outlineNodeName(node: ReaderOutlineNode): string {
   if (node.kind === "article") return `Article ${node.label}`;
-  if (node.kind === "attachment") return node.label;
+  if (node.kind === "attachment") {
+    // The title is the printed heading. It is blank when it is hidden from a signed-out reader.
+    const [, first, rest] = /^\s*([a-z])([a-z]+)/i.exec(node.title) ?? /^x-([a-z])([a-z]+)/.exec(node.id)!;
+    return `${first.toUpperCase()}${rest.toLowerCase()} ${node.label}`;
+  }
   return `Section ${node.label}`;
 }
 
@@ -394,7 +399,7 @@ function TermCard({
         <p className="text-muted-foreground">No definition was found for this term.</p>
       ) : null}
       {decls.map((decl, i) => {
-        const where = declLocation(decl);
+        const where = declLocation(decl, overlay);
         if (decl.redacted || !decl.anchor) {
           return (
             <p key={i} className="text-muted-foreground">
@@ -417,7 +422,7 @@ function TermCard({
             {preview ? (
               <p className="leading-relaxed text-foreground">
                 {preview.text}
-                {preview.truncated ? "…" : null}
+                {preview.truncated || breaksOff(overlay, decl.anchor) ? "…" : null}
               </p>
             ) : null}
             {aligned ? (
@@ -473,7 +478,7 @@ function XrefCard({
       <CardHeading inSheet={inSheet}>{heading}</CardHeading>
       {xref.status === "section_fallback" ? (
         <p className="text-xs text-muted-foreground">
-          {`${xref.text} was not found as its own subsection; this links to ${outlineNodeName(node).replace(/\.+$/, "")}.`}
+          {`${xref.text} was not found as its own subsection; this links to ${outlineNodeName(node)}.`}
         </p>
       ) : null}
       {node.inferred ? (

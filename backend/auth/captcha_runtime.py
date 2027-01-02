@@ -11,6 +11,7 @@ from flask import abort
 
 from backend.auth.session_runtime import is_running_on_fly, request_ip_address
 from backend.core.errors import json_error as _json_error
+from backend.auth.provider_calls import PROVIDER_TIMEOUT_SECONDS, provider_call
 from backend.core.runtime_utils import urlopen_read_bytes as _urlopen_read_bytes
 
 
@@ -82,7 +83,8 @@ def verify_turnstile_token(*, token: str) -> None:
         method="POST",
     )
     try:
-        raw = _urlopen_read_bytes(req, timeout=15).decode("utf-8")
+        with provider_call():
+            raw = _urlopen_read_bytes(req, timeout=PROVIDER_TIMEOUT_SECONDS).decode("utf-8")
     except (HTTPError, URLError):
         abort(503, description="Captcha verification is unavailable right now.")
     try:

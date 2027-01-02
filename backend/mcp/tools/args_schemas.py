@@ -3,7 +3,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Any, cast
 
-from marshmallow import Schema, fields as ma_fields, validate
+from marshmallow import Schema, ValidationError, fields as ma_fields, validate
 
 from backend.core.pagination import MAX_PAGING_VALUE
 from backend.mcp.tools.constants import (
@@ -24,6 +24,19 @@ from backend.schemas.public_api import (
     AgreementsIndexArgsSchema,
 )
 from backend.schemas.sections import SectionsArgsSchema, counsel_list_field, taxonomy_id_field
+
+
+_MAX_FOCUS_TERMS = 20
+_MAX_FOCUS_TERM_LENGTH = 200
+
+
+# A function, not a Length: the input schema of search_sections has no room for more.
+def _validate_focus_terms(terms: list[str]) -> None:
+    """Each term is a search through the whole text of each section."""
+    if len(terms) > _MAX_FOCUS_TERMS or any(len(term) > _MAX_FOCUS_TERM_LENGTH for term in terms):
+        raise ValidationError(
+            f"Pass at most {_MAX_FOCUS_TERMS} terms of up to {_MAX_FOCUS_TERM_LENGTH} characters each."
+        )
 
 
 class McpSectionsArgsSchema(SectionsArgsSchema):
@@ -49,6 +62,7 @@ class McpSectionsArgsSchema(SectionsArgsSchema):
     snippet_focus_terms = ma_fields.List(
         ma_fields.Str(),
         load_default=list,
+        validate=_validate_focus_terms,
         metadata={
             "description": (
                 "Terms to center each snippet on, as in get_section_snippet. Without them, a "
@@ -351,7 +365,11 @@ class McpFilterOptionsArgsSchema(Schema):
 class McpSuggestClauseFamiliesArgsSchema(Schema):
     concept = ma_fields.Str(
         required=True,
-        validate=validate.Regexp(r"\s*\S", error="Provide a nonblank clause concept."),
+        # The concept is compared with every clause type, and the time grows with its length.
+        validate=[
+            validate.Regexp(r"\s*\S", error="Provide a nonblank clause concept."),
+            validate.Length(max=300),
+        ],
         metadata={"description": "Plain-English M&A legal concept or clause type, e.g. 'MAE carveouts', 'no-shop', 'reverse termination fee', 'tax-free reorganization'."},
     )
     taxonomy = ma_fields.Str(
@@ -368,7 +386,7 @@ class McpSuggestClauseFamiliesArgsSchema(Schema):
 
 class McpSectionSnippetArgsSchema(Schema):
     section_uuid = ma_fields.Str(required=True, validate=validate.Length(min=1))
-    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[])
+    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[], validate=_validate_focus_terms)
     max_chars = ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200))
 
 
@@ -378,7 +396,7 @@ class McpBatchSectionSnippetsArgsSchema(Schema):
         required=True,
         validate=validate.Length(min=1, max=20),
     )
-    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[])
+    focus_terms = ma_fields.List(ma_fields.Str(), load_default=[], validate=_validate_focus_terms)
     max_chars = ma_fields.Int(load_default=400, validate=validate.Range(min=120, max=1200))
 
 

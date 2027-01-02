@@ -11,14 +11,14 @@ the MCP surface. Machine-readable version:
 
 ## Unreleased
 
-129 changes: 2 breaking, 56 notable, 71 minor.
+135 changes: 2 breaking, 60 notable, 73 minor.
 
 | Area | Breaking | Notable | Minor | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Schema | – | – | 1 | 1 |
-| Data | – | 2 | – | 2 |
-| API | 1 | 22 | 23 | 46 |
-| MCP | 1 | 24 | 33 | 58 |
+| Schema | – | – | 2 | 2 |
+| Data | – | 3 | – | 3 |
+| API | 1 | 24 | 24 | 49 |
+| MCP | 1 | 25 | 33 | 59 |
 | Docs | – | 1 | 9 | 10 |
 | Pipeline | – | 7 | 5 | 12 |
 
@@ -36,7 +36,7 @@ the MCP surface. Machine-readable version:
 
   **Migration:** Remove cursor and include_xml from search_agreements. Omit unused taxonomy filters or pass an empty list instead of a blank string.
 
-### Notable (56)
+### Notable (60)
 
 - **Data:** The next dataset corrects M&A and tax tags in reviewed sections.
 
@@ -46,17 +46,25 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `taxonomy_labeled_agreements`, `section_taxonomy_labels`, `sections`, `latest_sections_search`, `latest_sections_search_standard_ids`, `xml`, `clauses`, `tax_clause_assignments`
 
-- **Data:** Deal details checked against their sources: 1,424 values changed in 1,234 agreements, and better sources in 3,998 more.
+- **Data:** Deal details checked against their sources: 1,505 values changed in 1,284 agreements, and better sources in more than 4,000 others.
 
-  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement or an old quote as a source. We changed, filled or cleared 791 announcement dates, 84 closing dates, 500 price values (155 of them were empty), 21 deal statuses, one target name, and 27 values for purpose, industry, private equity ownership, public status or type of consideration.
+  We compared dates, prices and party details with the sources stored beside them and reviewed the cases that did not agree or that had only the agreement or an old quote as a source. We changed, filled or cleared 796 announcement dates, 88 closing dates, 503 price values (156 of them were empty), 22 deal statuses, one target name, 70 industry codes, and 25 values for purpose, private equity ownership, public status or type of consideration. Fifty-five of the industry codes were not in the 2017 industry list that the dataset uses, for example 283, 459 and 513. No industry code is outside that list now.
 
-  We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had closed and four had ended without closing. The other 47 stay pending, because we found no source that shows a final end. Eight pending deals announced in 2026 had also closed. We did not check the status of the other 317.
+  We looked up the 58 deals announced from 2023 to 2025 that were marked as pending. Seven had closed and four had ended without closing. The other 47 stay pending, because we found no source that shows a final end. Nine pending deals announced in 2026 had also closed. We did not check the status of the other 316.
 
   A changed announcement date is the earliest day on which we found that a party disclosed the signed agreement. When that disclosure was an SEC filing, it is the filing date, and a later filing counts when we found no earlier disclosure. Most of these dates moved one to seven days later, because the earlier value was the signing day. About 160 moved earlier, often because the earlier value was the filing day. For an amended and restated agreement, the date is the day that version was first disclosed. For a private target it can be later than the closing date. Five closing dates are now empty: for three of them no source that we found gives the day, one agreement was replaced by a later one that closed, and one was terminated.
 
   For private targets, the cash part now includes assumed or repaid debt when the parties announced a price that includes debt and a source prints each other part or rules it out. Where no source does, the cash part stays as it was or empty, so the parts can add up to less than the total. Some totals, mostly for public targets, changed from the equity value to the value including debt that the parties announced. When the buyer already owned part of the target and the sources give the full size of that stake, we subtracted it from the announced value. Other price values changed for several reasons. Some held the amount paid at closing and now hold the amount agreed at signing. Some used a wrong share count, for example one that included shares that receive nothing. For some public targets, the cash part included debt. In others, the amount that the parties printed replaced a computed one. The parts can add up to as much as 4.5 percent more than the total, for example when the parties announced a rounded total.
 
   We also replaced about 2,200 older quotes for price values with a quote that prints the value, or each number it is computed from; the locator then shows the arithmetic. We replaced or removed sources that were about another deal or an earlier event, quotes that were not in the document, and links that were not usable addresses. Each new source in metadata_sources names the AI model that judged it.
+
+  **Tables:** `agreements`
+
+- **Data:** Comments stored as source quotes are removed: 28,782 citations now have no quote, and 2,627 have a shorter one.
+
+  In agreements.metadata_sources, the excerpt of a citation is shown as a quotation from the source. Many excerpts were comments that an AI model wrote about the source, for example "no indication that the buyer is a private equity fund". We removed the text of the excerpts that read like such comments, in 8,561 agreements together with the shortened ones. These citations have no excerpt key now. Their link and all other keys stay, and no deal detail value changed. Most of them support private equity ownership, attitude, purpose, industry or public status.
+
+  Many of these excerpts held a quotation followed by a comment. When a saved copy of the source contains a long enough part of the quotation word for word, we kept that part and removed the rest. In the other cases we removed the whole text, including any quotation in it. We chose the excerpts with a rule and tested it on random samples: about 1 in 15 of the other excerpts still reads like a comment or holds one, and some excerpts that were only a quotation were removed. An excerpt can still be shortened or paraphrased: check it against the link before you quote it. In the API and the MCP tools, quote is null for a citation without an excerpt.
 
   **Tables:** `agreements`
 
@@ -156,6 +164,16 @@ the MCP surface. Machine-readable version:
 
   A search for arm's length with a straight apostrophe now also finds text printed with a curly one, and the other way around. In agreements filed in 2024, both forms find 332 sections. Before, the straight form found 15 and the curly form 317. REST, MCP, and the website use the same rule in every match mode. Excerpts, matched_terms, and focus terms treat straight and curly apostrophes and double quotes alike too.
 
+- **API:** GET /v1/agreements and the MCP list_agreements return at most 10 agreements per page with include_xml=true.
+
+  A larger page_size is reduced to 10, and page_size in the response shows it. Code that follows next_cursor while has_next is true still gets every agreement. Without include_xml the limit is still 100.
+
+  **Migration:** Follow next_cursor until has_next is false. Do not assume 100 results per page.
+
+- **API:** All API keys of one account now share one request limit.
+
+  Each key used to have its own limit. The limits per minute are unchanged. An account can hold 25 active keys and make 50 a day. Without a key, addresses in the same IPv6 /64 network share one limit. An ID filter longer than 128 characters is now an error.
+
 - **MCP:** MCP search_tax_clauses returns tax representations without a flag when tax_standard_id names them.
 
   The default is the same as in GET /v1/tax-clauses. When a value of tax_standard_id is tax.nav.reps or a type below it, the search includes clauses inside representations and warranties for the whole request. An explicit include_rep_warranty always applies.
@@ -254,6 +272,10 @@ the MCP surface. Machine-readable version:
 
   With standard_id, include_snippet=true, and no text_query or snippet_focus_terms, each snippet was the start of its section, which often does not name the subject: no snippet of 50 for ma.mae.definition named a material adverse effect. The snippet now shows the quoted words that support the label, and matched_terms holds them. If a section does not have them, the snippet stays the start of the section, and a note says so. An explicit snippet_focus_terms or a text_query works as before.
 
+- **MCP:** MCP requests have a limit per account, and very large arguments are refused.
+
+  An account can send about 300 requests per minute. Above that, the answer is HTTP 429 with a Retry-After header. A list argument takes up to 500 values. focus_terms and snippet_focus_terms take up to 20 terms of 200 characters each, and the concept of suggest_clause_families takes up to 300 characters.
+
 - **Docs:** Distinguish sponsor control of a target from the role of a private equity buyer.
 
   The app, REST API, and MCP descriptions now distinguish the two flags. A sponsor must own a majority of the target or control it for target_pe. For acquirer_pe, the buyer must be a sponsor, its fund, or its acquisition vehicle. A portfolio company buying in its own name has acquirer_pe set to zero. This clarification leaves the data and filters unchanged.
@@ -298,13 +320,19 @@ the MCP surface. Machine-readable version:
 
   **Tables:** `agreements`
 
-### Minor (71)
+### Minor (73)
 
 - **Schema:** Taxonomy labels name the AI model that made them.
 
   section_taxonomy_labels has two new columns. model is the exact ID of the AI model that made the label. fixed_by is the model whose review changed or added it, and is NULL for the other labels. When a review changed the concept, fixed_by chose the current one and model still names the first reader. The labels themselves did not change.
 
   **Tables:** `section_taxonomy_labels`
+
+- **Schema:** A citation in metadata_sources can have no quote, and new ones say whether the quote was checked.
+
+  In agreements.metadata_sources, a citation can now have no excerpt. The link still supports the value. New citations have quote_check: exact when the quote was found word for word in the saved text of the agreement, or no saved copy when the source was not saved and the quote was not checked.
+
+  **Tables:** `agreements`
 
 - **API:** Search marks a timed-out count with only a lower bound as low reliability.
 
@@ -393,6 +421,10 @@ the MCP surface. Machine-readable version:
 - **API:** GET /v1/dumps and GET /v1/changelog answer 503 when the release files are unavailable.
 
   This happens only when the server has no earlier copy to serve. Before, /v1/dumps answered 500, and /v1/changelog answered 200 with an empty list, as if there were no releases.
+
+- **API:** After several slow searches, a caller runs one at a time, with a shorter time limit.
+
+  After several slow searches in five minutes, the same account or address can run one keyword search at a time. Another one at the same time gets a 503 with Retry-After, and a search stops after about 5 seconds with the usual advice to narrow it. A search for sections or tax clauses in the order of target or acquirer follows the same rules. Without keywords, a page that takes more than 20 seconds now gets a 422 that says how to get a faster one. Before, it got a 503 after 55 seconds. The MCP search tools follow the same rules. A malformed cursor now always gets a 400.
 
 - **MCP:** MCP suggest_clause_families ranks direct matches first, and extraction_status follows the new labels.
 

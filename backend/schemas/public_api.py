@@ -119,7 +119,9 @@ class AgreementsBulkArgsSchema(Schema):
     )
     include_xml = fields.Bool(
         load_default=False,
-        metadata={"description": "When true, include full agreement XML for each result."},
+        metadata={
+            "description": "When true, include full agreement XML for each result, with at most 10 results per page."
+        },
     )
     year = year_list_field()
     year_min = year_bound_field("Earliest")

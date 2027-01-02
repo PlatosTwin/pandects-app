@@ -1,6 +1,6 @@
 # Pandects Privacy Policy
 
-Effective date: **December 29, 2026**
+Effective date: **January 1, 2027**
 
 **In short**
 - We use cookies and similar storage for authentication, security, analytics, and certain site preferences.
@@ -84,6 +84,7 @@ We currently use third-party providers such as:
 - **Google Analytics:** for analytics and limited client-side error telemetry.
 - **Zitadel:** our identity provider, for account sign-in, passwords, and email verification.
 - **Google:** for Google sign-in, through Zitadel. Our documentation site, docs.pandects.org, also loads a font from Google.
+- **Have I Been Pwned:** to check whether a new password appears in a known data leak. We send only the first five characters of a hash of the password. We do not send the password, your email address, or your IP address.
 - **Cloudflare Turnstile:** for abuse prevention and captcha verification when enabled.
 - **Cloudflare:** to deliver the site, detect bots, measure site traffic, and store bulk downloads.
 - **Airtable:** for our feedback form.

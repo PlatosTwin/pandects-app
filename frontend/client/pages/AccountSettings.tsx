@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { AccountShell } from "./account/AccountShell";
 import { DeleteAccountCard, DeleteAccountDialog } from "./account/DeleteAccount";
 import { ProfileCard } from "./account/ProfileCard";
+import { SignOutEverywhere } from "./account/SignOutEverywhere";
 
 const sample = "The buyer shall pay the fee (including accrued interest) within two days.";
 const modes = [
@@ -70,6 +71,7 @@ function Settings() {
       <div className="grid min-w-0 grid-cols-1 gap-8">
         <ProfileCard user={user} logout={logout} />
         <ReadingPreferences />
+        <SignOutEverywhere onSignedOut={() => logout("session-ended")} />
         <DeleteAccountCard
           deletePending={deletePending}
           setDeleteConfirmText={setDeleteConfirmText}
@@ -82,7 +84,7 @@ function Settings() {
           setDeleteConfirmText={setDeleteConfirmText}
           deletePending={deletePending}
           setDeletePending={setDeletePending}
-          logout={() => logout("account-deleted")}
+          logout={() => logout("session-ended")}
           navigate={navigate}
         />
       </div>

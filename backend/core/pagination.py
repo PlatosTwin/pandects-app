@@ -3,6 +3,9 @@ from __future__ import annotations
 DEFAULT_PAGE_SIZE = 25
 AUTHENTICATED_MAX_PAGE_SIZE = 100
 ANONYMOUS_MAX_PAGE_SIZE = 10
+# One agreement's XML is often more than 500,000 characters, and a page holds it
+# several times while the answer is built. 100 of them do not fit in the server.
+XML_MAX_PAGE_SIZE = 10
 # The largest page number or row limit that a request can name. It is far past the
 # last row of the dataset. A much larger number does not fit in a database integer.
 MAX_PAGING_VALUE = 10_000_000

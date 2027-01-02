@@ -109,6 +109,12 @@ def text_query_too_expensive_message(match_mode: str) -> str:
     return _PHRASE_TOO_EXPENSIVE_MESSAGE if match_mode == "phrase" else _TERMS_TOO_EXPENSIVE_MESSAGE
 
 
+# The advice for a page of a search without text that took the whole time limit.
+PAGE_TOO_SLOW_MESSAGE = (
+    "This search took too long. Add a filter, sort by year, or ask for an earlier page."
+)
+
+
 def text_plan_cache_key(count_cache_key: str, *, sort_by: str, sort_direction: str) -> str:
     """The key that remembers which plan served this phrase in this sort order.
 

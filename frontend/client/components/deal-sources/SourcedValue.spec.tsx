@@ -121,6 +121,12 @@ describe("deal sources", () => {
     expect(sourcesFor([broken, release], [release.field])).toEqual([release]);
   });
 
+  it("leaves out a link without a quote when another source quotes the page", () => {
+    const bare = { ...release, quote: null };
+    expect(sourcesFor([bare, release, filing], [release.field, filing.field])).toEqual([release, filing]);
+    expect(sourcesFor([bare], [release.field])).toEqual([bare]);
+  });
+
   it("orders sources by field and drops a source that two fields share", () => {
     const shared = { ...release, field: "transaction_price_total" };
     expect(sourcesFor([filing, release, shared], ["transaction_price_total", "transaction_price_cash", "transaction_consideration"]))

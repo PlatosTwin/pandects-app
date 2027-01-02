@@ -41,7 +41,7 @@ from backend.auth.mcp_runtime import mcp_resource_url
 from backend.auth.mcp_scopes import mcp_supported_scopes
 from backend.auth import identity_links
 from backend.core.errors import oauth_error
-from backend.core.runtime_utils import utc_now
+from backend.core.runtime_utils import constant_time_equal, utc_now
 from backend.routes.auth.cookies import _clear_oauth_authorize_cookie
 from backend.routes.auth.website_auth import TERMS_PROVIDER_SESSION, no_store, set_terms_prompt_cookie
 from backend.routes.auth.zitadel_config import _build_pkce_challenge
@@ -53,6 +53,13 @@ _OAUTH_LOOPBACK_REDIRECT_HOSTS = {"localhost", "127.0.0.1", "::1"}
 # in this long — keeps the table from accumulating abandoned/spammed entries.
 _DCR_UNUSED_GRACE_HOURS = 24
 _DCR_INACTIVE_DAYS = 90
+# Past this many clients that were never used, the sweep keeps them for an hour only.
+_DCR_MAX_UNUSED_CLIENTS = 2_000
+# Anyone can register a client, and its redirect URIs are stored and shown on
+# the consent screen. Real clients register a few short ones.
+_DCR_MAX_REDIRECT_URIS = 20
+_DCR_REDIRECT_URI_MAX_LENGTH = 2048
+_DCR_REDIRECT_URIS_MAX_TOTAL_LENGTH = 8192
 # Matches the auth_oauth_clients.client_name column.
 _DCR_CLIENT_NAME_MAX_LENGTH = 255
 # Characters that would let a client disguise its name on the consent screen:
@@ -84,6 +91,7 @@ def register_mcp_oauth_routes(
     deps: AuthDeps,
     ensure_linked_zitadel_subject_for_user: Callable[..., str | None],
     linked_zitadel_subject_for_email: Callable[..., str | None],
+    refuse_if_signed_out_since: Callable[..., None],
 ) -> None:
     """Attach the MCP OAuth routes and their private helpers to ``auth_blp``.
 
@@ -176,7 +184,8 @@ def register_mcp_oauth_routes(
         return grant_type in normalized
 
     def _valid_oauth_redirect_uri(redirect_uri: str) -> bool:
-        if "\\" in redirect_uri:
+        # A URI has ASCII characters only; the table would store others as 12 each.
+        if "\\" in redirect_uri or not redirect_uri.isascii():
             return False
         try:
             parsed = urlparse(redirect_uri)
@@ -273,9 +282,13 @@ def register_mcp_oauth_routes(
         table doesn't grow without bound from spammed registrations. Failures
         are swallowed — sweep is a hygiene measure, not a correctness barrier."""
         now = deps._utc_now()
-        unused_cutoff = now - timedelta(hours=_DCR_UNUSED_GRACE_HOURS)
         inactive_cutoff = now - timedelta(days=_DCR_INACTIVE_DAYS)
         try:
+            unused = deps.AuthOAuthClient.query.filter(
+                deps.AuthOAuthClient.last_used_at.is_(None)
+            ).count()
+            grace_hours = 1 if unused > _DCR_MAX_UNUSED_CLIENTS else _DCR_UNUSED_GRACE_HOURS
+            unused_cutoff = now - timedelta(hours=grace_hours)
             stale_clients = deps.AuthOAuthClient.query.filter(
                 or_(
                     and_(
@@ -443,16 +456,34 @@ window.location.replace({json.dumps(login_url)});
         redirect_uris = data.get("redirect_uris")
         if not isinstance(redirect_uris, list) or not redirect_uris:
             return oauth_error(400, error="invalid_redirect_uri", description="redirect_uris must be a non-empty array.")
+        if len(redirect_uris) > _DCR_MAX_REDIRECT_URIS:
+            return oauth_error(
+                400,
+                error="invalid_redirect_uri",
+                description=f"redirect_uris must have at most {_DCR_MAX_REDIRECT_URIS} entries.",
+            )
         normalized_redirect_uris: list[str] = []
         for raw_uri in redirect_uris:
             if not isinstance(raw_uri, str) or not raw_uri.strip():
                 return oauth_error(400, error="invalid_redirect_uri", description="redirect_uris must contain only non-empty strings.")
             normalized = raw_uri.strip()
+            if len(normalized) > _DCR_REDIRECT_URI_MAX_LENGTH:
+                return oauth_error(
+                    400,
+                    error="invalid_redirect_uri",
+                    description=f"A redirect URI must be at most {_DCR_REDIRECT_URI_MAX_LENGTH} characters.",
+                )
             if not _valid_oauth_redirect_uri(normalized):
                 return oauth_error(400, error="invalid_redirect_uri", description="redirect_uris must be HTTPS URLs or HTTP loopback URLs without fragments.")
             if normalized in normalized_redirect_uris:
                 continue
             normalized_redirect_uris.append(normalized)
+        if sum(map(len, normalized_redirect_uris)) > _DCR_REDIRECT_URIS_MAX_TOTAL_LENGTH:
+            return oauth_error(
+                400,
+                error="invalid_redirect_uri",
+                description=f"redirect_uris must have at most {_DCR_REDIRECT_URIS_MAX_TOTAL_LENGTH} characters in total.",
+            )
         raw_client_name = data.get("client_name")
         client_name: str | None = None
         if raw_client_name is not None:
@@ -570,6 +601,7 @@ window.location.replace({json.dumps(login_url)});
         client_id and scope are validated server-side; the caller can't grant
         a scope the client didn't register for or that the server doesn't
         support."""
+        request_started_at = utc_now()
         deps._require_auth_db()
         user, _ctx = deps._require_verified_user()
         data = request.get_json(silent=True)
@@ -596,6 +628,7 @@ window.location.replace({json.dumps(login_url)});
         now = deps._utc_now()
         normalized_scope = _normalize_granted_scope(scope)
         try:
+            refuse_if_signed_out_since(user=user, proven_since=request_started_at)
             # A user has one row per client, so a consent after a disconnect
             # reuses the revoked row.
             existing = deps.AuthOAuthUserGrant.query.filter_by(
@@ -840,7 +873,7 @@ window.location.replace({json.dumps(login_url)});
             if auth_code.redirect_uri != redirect_uri:
                 return oauth_error(400, error="invalid_grant", description="OAuth redirect URI mismatch.")
             expected_challenge = _build_pkce_challenge(code_verifier)
-            if not secrets.compare_digest(expected_challenge, auth_code.code_challenge):
+            if not constant_time_equal(expected_challenge, auth_code.code_challenge):
                 return oauth_error(400, error="invalid_grant", description="OAuth PKCE verification failed.")
             user = deps.db.session.get(deps.AuthUser, auth_code.user_id)
             if user is None or not is_verified_account(user):

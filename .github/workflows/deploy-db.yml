@@ -11,6 +11,12 @@ on:
       - '!db/**.sql'
       - '!db/.env.example'
 
+# Queue deploys instead of overlapping them; never cancel a running
+# flyctl deploy mid-flight.
+concurrency:
+  group: deploy-db
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -19,6 +25,7 @@ env:
 
 jobs:
   deploy:
+    environment: production
     runs-on: ubuntu-latest
 
     steps:

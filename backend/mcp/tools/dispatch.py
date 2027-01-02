@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Callable, cast, get_type_hints
 
-from marshmallow import Schema
+from marshmallow import Schema, ValidationError
 
 from backend.auth.mcp_runtime import McpPrincipal
 from backend.core.deps import AgreementsDeps, ReferenceDataDeps, SectionsServiceDeps
@@ -91,7 +91,21 @@ def _require_scope(principal: McpPrincipal, scope: str) -> None:
     raise McpMissingScopeError(scope)
 
 
+# No tool needs more. Large values cost time and stay in the caches.
+_MAX_ARGUMENT_VALUES = 500
+_MAX_ARGUMENT_TEXT = 5_000
+
+
 def _validate_payload(schema: Schema, payload: dict[str, object]) -> dict[str, object]:
+    errors: dict[str, list[str]] = {}
+    for name, value in payload.items():
+        values = cast(list[object], value) if isinstance(value, list) else [value]
+        if len(values) > _MAX_ARGUMENT_VALUES:
+            errors[name] = [f"Longer than maximum length {_MAX_ARGUMENT_VALUES}."]
+        elif any(isinstance(item, str) and len(item) > _MAX_ARGUMENT_TEXT for item in values):
+            errors[name] = [f"Longer than maximum length {_MAX_ARGUMENT_TEXT}."]
+    if errors:
+        raise ValidationError(errors)
     return cast(dict[str, object], schema.load(payload))
 
 
